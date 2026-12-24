@@ -2,7 +2,8 @@ import type { ProjectState } from '../engine/types'
 import type { Catalog } from './defaults'
 import { sanitizeState } from './sanitize'
 
-export const STORE_KEY = 'ascii-motion-v2'
+// da aumentare quando cambiano i default, così le vecchie impostazioni non li coprono
+export const STORE_KEY = 'ascii-motion-v3'
 
 export function loadState(catalog: Catalog): ProjectState {
   let data: unknown = null

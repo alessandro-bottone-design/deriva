@@ -3,7 +3,7 @@ import type { Grid } from '../engine/grid'
 import { TAU, clamp, frac, hash, lerp, mod, smooth } from '../engine/noise'
 import { BOLD, DIM, GREY, LIGHT, WHITE } from '../engine/palette'
 import { normalizeWords } from '../engine/words'
-import { HEAD, clearBands, footer, header, wordAt } from './caption'
+import { HEAD, bigWord, clearBands, header, progress, wordAt } from './caption'
 import type { MeshData, Scene, SceneSource } from './types'
 
 const len = Math.hypot
@@ -56,7 +56,7 @@ function drawMesh(g: Grid, mesh: MeshData, t: number, zoom: number, ramp: string
   const sy = Math.sin(ay)
   const cx = Math.cos(ax)
   const sx = Math.sin(ax)
-  const scale = Math.min(cols, rows * aspect) * 0.33 * zoom
+  const scale = Math.min(cols, rows * aspect) * 0.37 * zoom
   // per vertice: x schermo, y schermo, profondità, x e y ruotate
   const pts = new Float32Array((positions.length / 3) * 5)
   for (let i = 0, o = 0; i < positions.length; i += 3, o += 5) {
@@ -153,7 +153,7 @@ export const solid: Scene = {
   id: 'solid',
   name: 'solido',
   duration: 6,
-  cell: 16,
+  cell: 24,
   params: [
     { key: 'shape', label: 'solido', type: 'select', options: ['sequenza', ...SEQUENCE], def: 'sequenza' },
     { key: 'count', label: 'forme nel loop', type: 'range', min: 2, max: 6, step: 1, def: 3 },
@@ -165,21 +165,19 @@ export const solid: Scene = {
     const unit = Math.min(cols, rows * aspect)
     const zoom = Number(p.zoom)
 
-    // sfondo: parole che scorrono e pavimento in prospettiva
+    // sfondo: la parola a tutta pagina dietro l'oggetto, e il pavimento in prospettiva
+    const count = words.length || 1
+    const word = wordAt(words, Math.floor(t * count + 0.5) % count, 'solido')
     if (p.floor) {
-      const horizon = Math.floor(rows * 0.64)
-      const n = [...((words.length ? words : ['solido']).join(' / ') + ' / ')]
-      for (let y = 3; y < horizon; y += 4) {
-        const off = (Math.floor(t * n.length) % n.length) * (y % 8 === 3 ? 1 : -1)
-        for (let x = 0; x < cols; x++) g.set(x, y, n[mod(x + off + y * 3, n.length)], DIM)
-      }
+      const horizon = Math.floor(rows * 0.72)
+      bigWord(g, word, { top: HEAD + 1, h: Math.round(rows * (cols > rows * aspect ? 0.62 : 0.48)), maxChars: 6, color: DIM })
       for (let y = horizon; y < rows - HEAD; y++) {
         const depth = (rows - horizon) / (y - horizon + 1)
         for (let x = 0; x < cols; x++) {
           const wx = ((x - cols / 2) / unit) * depth * 4
           const rail = Math.abs(frac(wx) - 0.5) < (depth * 4) / unit / 2
           const tie = frac(depth * 2 + frac(t * 4)) < 0.14
-          g.set(x, y, rail && tie ? '+' : rail ? '│' : tie ? '─' : ' ', depth > 4 ? DIM : GREY)
+          if (rail || tie) g.set(x, y, rail && tie ? '+' : rail ? '│' : '─', depth > 4 ? DIM : GREY)
         }
       }
     }
@@ -220,12 +218,12 @@ export const solid: Scene = {
       const [lx, ly, lz] = rot(-0.55, 0.65, 0.52)
       const [vx, vy, vz] = rot(0, 0, -1)
       const ro = rot(0, 0, 5)
-      const scale = 3.6 / (unit * zoom)
+      const scale = (cols > rows * aspect ? 3.2 : 2.9) / (unit * zoom)
       const R2 = 2.1 ** 2
       for (let y = HEAD; y < rows - HEAD; y++) {
         for (let x = 0; x < cols; x++) {
           const sxp = (x - cols / 2 + 0.5) * scale
-          const syp = -(y - rows * 0.47) * aspect * scale
+          const syp = -(y - rows * 0.54) * aspect * scale
           // scarta i raggi che non toccano la sfera di ingombro
           const l = len(sxp, syp, 5)
           const b = 5 * (5 / l)
@@ -266,11 +264,8 @@ export const solid: Scene = {
     }
 
     clearBands(g)
-    header(g, 'solido 04', `rot ${String(Math.round(t * 360) % 360).padStart(3, '0')}°`)
     // anche il nome del file passa dalla pulizia: minuscolo e senza emoji
-    const name = normalizeWords(label.replace(/\n/g, ' '))[0] ?? 'file'
-    footer(g, name)
-    const word = wordAt(words, Math.floor(t * (words.length || 1)) % (words.length || 1), 'solido')
-    if (cols - word.length > name.length + 4) g.text(cols - word.length, rows - 1, word, GREY)
+    header(g, 'solido', normalizeWords(label.replace(/\n/g, ' '))[0] ?? 'file')
+    progress(g, t)
   },
 }

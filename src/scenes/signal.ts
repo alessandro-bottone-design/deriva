@@ -4,7 +4,7 @@ import { TAU, clamp, frac, hash, loopNoise, mod, rng } from '../engine/noise'
 import { BOLD, DIM, GREY, INK, INKBOLD, LIGHT, NONE, WHITE } from '../engine/palette'
 import { textMask } from '../engine/textmask'
 import { displayLines } from '../engine/words'
-import { footer, header, wordAt } from './caption'
+import { header, progress, wordAt } from './caption'
 import type { Scene, SceneEnv } from './types'
 
 const HEX = '0123456789abcdef'
@@ -119,14 +119,18 @@ const PANELS: Record<'esa' | 'onda' | 'barre' | 'registro' | 'matrice' | 'codice
     }
     g.text(x, y + h - 1, `8 ${String((hash(s) * 1e9) | 0).padStart(9, '0')} ${s % 10}`, GREY, undefined, w)
   },
-  parola(g, { x, y, w, h }, t, s, { words }) {
-    const beat = Math.floor(t * 8) % 8
-    const word = wordAt(words, beat + s, 'segnale')
+  parola(g, { x, y, w, h }, t, _, { words }) {
+    // mezza battuta di anticipo: a t = 0 la parola è già scritta per intero
+    const beat = Math.floor(t * 8 + 0.5) % 8
+    const word = wordAt(words, beat, 'segnale')
     const inv = beat % 4 === 3
     if (inv) g.fill(x - 1, y, w + 2, h, ' ', INK, WHITE)
     // nei pannelli stretti la parola va a capo prima, così le lettere restano leggibili
-    const m = textMask(displayLines(word, Math.max(3, Math.min(10, Math.floor(w / 4))), 4), w, h, g.aspect, { fill: 0.94, stretch: true, gap: 0.12 })
-    const wipe = clamp(0.2 + frac(t * 8) * 4) // mai vuoto, nemmeno nel primo fotogramma
+    // in un pannello basso la frase resta su una riga, altrimenti le lettere si schiacciano
+    const flat = (h * g.aspect) / w < 0.55
+    const lines = flat ? [word] : displayLines(word, Math.max(4, Math.min(12, Math.floor(w / 9))), 3)
+    const m = textMask(lines, w, h, g.aspect, { fill: 0.92, stretch: lines.length === 1, gap: 0.16 })
+    const wipe = clamp(0.2 + frac(t * 8 + 0.5) * 4) // mai vuoto
     for (let j = 0; j < h; j++) {
       for (let i = 0; i < w; i++) {
         if (i > wipe * w) break
@@ -142,7 +146,7 @@ export const signal: Scene = {
   id: 'signal',
   name: 'segnale',
   duration: 8,
-  cell: 16,
+  cell: 24,
   params: [
     { key: 'depth', label: 'suddivisioni', type: 'range', min: 1, max: 5, step: 1, def: 3 },
     { key: 'glitch', label: 'disturbo', type: 'range', min: 0, max: 1, step: 0.05, def: 0.5 },
@@ -154,32 +158,35 @@ export const signal: Scene = {
     const shuffle = Number(p.shuffle)
     const layout = Math.floor(t * shuffle) % shuffle
     const r = rng(seed * 31 + layout * 977)
-    const panels = split({ x: 0, y: 2, w: cols, h: rows - 4 }, Number(p.depth), r, aspect, [])
+    // la parola occupa una fascia a tutta larghezza; sopra e sotto si divide il resto
+    const area = rows - 4
+    const wide = cols > rows * aspect
+    const heroH = Math.round(area * (wide ? 0.58 : 0.42))
+    const above = Math.round((area - heroH) * [0, 0.5, 1][Math.floor(r() * 3)])
+    const hero = { x: 0, y: 2 + above, w: cols, h: heroH }
+    const depth = Math.max(0, Number(p.depth) - 1)
+    const panels: Rect[] = []
+    for (const [y, h] of [[2, above], [hero.y + heroH, area - heroH - above]]) {
+      if (h >= 3) split({ x: 0, y, w: cols, h }, depth, r, aspect, panels)
+    }
 
-    // il pannello più grande ospita sempre la parola
-    const order = panels.map((_, i) => i).sort((a, b) => panels[b].w * panels[b].h - panels[a].w * panels[a].h)
     const kinds = ['registro', 'barre', 'onda', 'esa', 'matrice', 'codice'] as const
     const start = Math.floor(r() * kinds.length)
-    order.forEach((idx, rank) => {
-      const q = panels[idx]
-      const kind = rank === 0 ? 'parola' : kinds[(start + rank) % kinds.length]
-      g.box(q.x, q.y, q.w, q.h, rank === 0 ? GREY : DIM)
-      const title = ` ${String(idx + 1).padStart(2, '0')}.${kind} `
-      if (rank === 0) g.text(q.x + 2, q.y, title, INKBOLD, WHITE, q.w - 4)
+    const draw = (q: Rect, kind: keyof typeof PANELS, n: number, first: boolean) => {
+      g.box(q.x, q.y, q.w, q.h, first ? WHITE : DIM)
+      const title = ` ${String(n).padStart(2, '0')}.${kind} `
+      if (first) g.text(q.x + 2, q.y, title, INKBOLD, WHITE, q.w - 4)
       else g.text(q.x + 2, q.y, title, GREY, undefined, q.w - 4)
       const inner = { x: q.x + 2, y: q.y + 1, w: q.w - 4, h: q.h - 2 }
-      if (inner.w > 2 && inner.h > 0) PANELS[kind](g, inner, t, idx * 7 + layout + seed, env)
-    })
+      if (inner.w > 2 && inner.h > 0) PANELS[kind](g, inner, t, n * 7 + layout + seed, env)
+    }
+    draw(hero, 'parola', 1, true)
+    panels.forEach((q, i) => draw(q, kinds[(start + i) % kinds.length], i + 2, false))
 
-    // testata e piede
     const beat8 = Math.floor(t * 8)
     const tc = `00:${String(beat8).padStart(2, '0')}:${String(Math.floor(frac(t * 8) * 30)).padStart(2, '0')}`
-    header(g, 'segnale 01', tc)
-    footer(g, wordAt(words, beat8 % 8, 'segnale'))
-    const fy = rows - 1
-    const from = Math.min(cols, wordAt(words, beat8 % 8, 'segnale').length + 2)
-    const span = cols - from
-    for (let i = 0; i < span; i++) g.set(from + i, fy, i / span < t ? '▀' : '·', i / span < t ? WHITE : DIM)
+    header(g, 'segnale', tc)
+    progress(g, t)
 
     // disturbo: righe intere traslate e invertite, solo per un istante dopo ogni battuta
     const beat = Math.floor(t * 16) % 16

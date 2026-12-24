@@ -1,3 +1,4 @@
+import { MotionConfig } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Help } from './components/Help'
 import { Export, type Progress } from './components/panels/Export'
@@ -154,67 +155,70 @@ export default function App() {
   useShortcuts({ toggle, vary, png, pick: (i) => SCENES[i] && pick(SCENES[i].id) }, !exporting)
 
   return (
-    <div className="flex min-h-dvh flex-col lg:grid lg:h-dvh lg:grid-cols-[264px_minmax(0,1fr)_320px] lg:grid-rows-[56px_auto_minmax(0,1fr)]">
-      <header className="col-span-3 flex h-7 shrink-0 items-center gap-3 border-b border-line px-2 lg:px-3">
-        <h1 className="text-sm whitespace-nowrap">ascii motion</h1>
-        <p role="status" className="min-w-0 flex-1 truncate text-muted">
-          {status || (studio ? 'pronto' : 'avvio…')}
-        </p>
-        <Help />
-      </header>
-
-      <main className="flex min-w-0 flex-col border-line max-lg:border-b lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:min-h-0">
-        <div inert={exporting} className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-2 inert:opacity-40">
-          <Segmented
-            label="formato"
-            className="w-full sm:w-auto"
-            value={state.format}
-            options={FORMAT_IDS.map((id) => ({ value: id, label: FORMATS[id].label }))}
-            onChange={(next) => patch({ format: next })}
-          />
-          <p className="text-muted tabular-nums">
-            {format.w} × {format.h} px · {state.fps} fps
+    // chi chiede meno movimento non vede le transizioni di pannelli e finestra
+    <MotionConfig reducedMotion="user">
+      <div className="flex min-h-dvh flex-col lg:grid lg:h-dvh lg:grid-cols-[264px_minmax(0,1fr)_320px] lg:grid-rows-[56px_auto_minmax(0,1fr)]">
+        <header className="col-span-3 flex h-7 shrink-0 items-center gap-3 border-b border-line px-2 lg:px-3">
+          <h1 className="text-sm whitespace-nowrap">ascii motion</h1>
+          <p role="status" className="min-w-0 flex-1 truncate text-muted">
+            {status || (studio ? 'pronto' : 'avvio…')}
           </p>
+          <Help />
+        </header>
+
+        <main className="flex min-w-0 flex-col border-line max-lg:border-b lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:min-h-0">
+          <div inert={exporting} className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-2 inert:opacity-40">
+            <Segmented
+              label="formato"
+              className="w-full sm:w-auto"
+              value={state.format}
+              options={FORMAT_IDS.map((id) => ({ value: id, label: FORMATS[id].label }))}
+              onChange={(next) => patch({ format: next })}
+            />
+            <p className="text-muted tabular-nums">
+              {format.w} × {format.h} px · {state.fps} fps
+            </p>
+          </div>
+          <Stage
+            host={host}
+            format={state.format}
+            label={`anteprima del pezzo ${scene.name}`}
+            dropping={dropping}
+            message={studio ? null : 'preparo l’anteprima…'}
+          />
+          <Transport studio={studio} duration={config.duration} playing={playing} disabled={!studio || exporting} onToggle={toggle} onPlaying={setPlaying} />
+        </main>
+
+        <nav aria-label="pezzi" inert={exporting} className="border-line max-lg:border-b lg:col-start-1 lg:row-start-2 lg:border-r lg:border-b">
+          <Pieces scenes={SCENES} state={state} onPick={pick} />
+        </nav>
+
+        <div inert={exporting} className="border-line inert:opacity-40 lg:col-start-3 lg:row-span-2 lg:row-start-2 lg:min-h-0 lg:overflow-y-auto lg:border-l">
+          <Words value={state.words} onChange={(words) => patch({ words: sanitizeWords(words) })} />
+          <Params
+            scene={scene}
+            config={config}
+            onChange={(key, value) => configure((c) => ({ ...c, p: { ...c.p, [key]: value } }))}
+            onReset={() => configure(() => sceneDefaults(scene))}
+          />
+          <GridPanel config={config} onChange={(next) => configure((c) => ({ ...c, ...next }))} onVary={vary} />
+          <Source source={source} loading={loading} onFile={openFile} onClear={clearFile} />
         </div>
-        <Stage
-          host={host}
-          format={state.format}
-          label={`anteprima del pezzo ${scene.name}`}
-          dropping={dropping}
-          message={studio ? null : 'preparo l’anteprima…'}
-        />
-        <Transport studio={studio} duration={config.duration} playing={playing} disabled={!studio || exporting} onToggle={toggle} onPlaying={setPlaying} />
-      </main>
 
-      <nav aria-label="pezzi" inert={exporting} className="border-line max-lg:border-b lg:col-start-1 lg:row-start-2 lg:border-r lg:border-b">
-        <Pieces scenes={SCENES} state={state} onPick={pick} />
-      </nav>
-
-      <div inert={exporting} className="border-line inert:opacity-40 lg:col-start-3 lg:row-span-2 lg:row-start-2 lg:min-h-0 lg:overflow-y-auto lg:border-l">
-        <Words value={state.words} onChange={(words) => patch({ words: sanitizeWords(words) })} />
-        <GridPanel config={config} onChange={(next) => configure((c) => ({ ...c, ...next }))} onVary={vary} />
-        <Params
-          scene={scene}
-          config={config}
-          onChange={(key, value) => configure((c) => ({ ...c, p: { ...c.p, [key]: value } }))}
-          onReset={() => configure(() => sceneDefaults(scene))}
-        />
-        <Source source={source} loading={loading} onFile={openFile} onClear={clearFile} />
+        <div className="border-line max-lg:border-t lg:col-start-1 lg:row-start-3 lg:min-h-0 lg:overflow-y-auto lg:border-r">
+          <Export
+            fps={state.fps}
+            progress={progress}
+            disabled={!studio}
+            onFps={(fps) => patch({ fps })}
+            onMp4={() => exportJobs([{ scene: state.scene, format: state.format }])}
+            onAll={() => exportJobs(SCENES.flatMap((s) => FORMAT_IDS.map((f) => ({ scene: s.id, format: f }))))}
+            onPng={png}
+            onCancel={() => abort.current?.abort()}
+          />
+          <Presets disabled={exporting} onSave={savePreset} onLoad={loadPreset} />
+        </div>
       </div>
-
-      <div className="border-line max-lg:border-t lg:col-start-1 lg:row-start-3 lg:min-h-0 lg:overflow-y-auto lg:border-r">
-        <Export
-          fps={state.fps}
-          progress={progress}
-          disabled={!studio}
-          onFps={(fps) => patch({ fps })}
-          onMp4={() => exportJobs([{ scene: state.scene, format: state.format }])}
-          onAll={() => exportJobs(SCENES.flatMap((s) => FORMAT_IDS.map((f) => ({ scene: s.id, format: f }))))}
-          onPng={png}
-          onCancel={() => abort.current?.abort()}
-        />
-        <Presets disabled={exporting} onSave={savePreset} onLoad={loadPreset} />
-      </div>
-    </div>
+    </MotionConfig>
   )
 }

@@ -4,7 +4,7 @@ import { TAU, clamp, frac, hash, mod, smooth } from '../engine/noise'
 import { BOLD, DIM, GREY, INK, INKBOLD, LIGHT, WHITE } from '../engine/palette'
 import { textMask } from '../engine/textmask'
 import { displayLines } from '../engine/words'
-import { HEAD, clearBands, header, wordAt } from './caption'
+import { HEAD, bigWord, clearBands, header, progress, wordAt } from './caption'
 import type { Scene, SceneEnv } from './types'
 
 type Phase = (g: Grid, t: number, env: SceneEnv) => void
@@ -44,6 +44,9 @@ const tunnel: Phase = (g, t, { p, words, ramp }) => {
       }
     }
   }
+  // la parola ferma davanti al tunnel che corre
+  const h = Math.round(rows * 0.34)
+  bigWord(g, wordAt(words, Math.floor(frac(t) * 14), 'viaggio'), { top: (rows - h) >> 1, h, halo: true })
 }
 
 const terrain: Phase = (g, t, { p, words, noise }) => {
@@ -52,14 +55,14 @@ const terrain: Phase = (g, t, { p, words, noise }) => {
   const unit = Math.min(cols, rows * aspect)
 
   // sole a lamelle
-  const rad = Math.min(unit * 0.24, rows * aspect * 0.2)
+  const rad = Math.min(unit * 0.3, rows * aspect * 0.2)
   const cy = horizon - (rad * 0.25) / aspect
   for (let y = 0; y < horizon; y++) {
     for (let x = 0; x < cols; x++) {
       const d = Math.hypot(x - cols / 2, (y - cy) * aspect)
       if (d < rad) {
-        const slice = frac(y / 3 - frac(t * 24))
-        if (y < cy || slice > 0.4) g.set(x, y, '█', LIGHT)
+        const slice = frac(y / 4 - frac(t * 24))
+        if (y < cy - rad / aspect / 2.5 || slice > 0.34) g.set(x, y, '█', LIGHT)
       } else if (hash(x, y, 3) > 0.985) {
         g.set(x, y, frac(t * 8 + hash(x, y)) > 0.5 ? '+' : '·', GREY)
       }
@@ -106,8 +109,7 @@ const terrain: Phase = (g, t, { p, words, noise }) => {
   // la parola sta nel cielo, sopra il sole
   const word = wordAt(words, Math.floor(t * 6) % 6, 'viaggio')
   const hw = Math.max(3, Math.floor(cy - rad / aspect - 4))
-  const m = textMask(displayLines(word, 16, 2), cols, hw, aspect, { fill: 0.9 })
-  for (let y = 0; y < hw; y++) for (let x = 0; x < cols; x++) if (m[y * cols + x] > 0.5) g.set(x, y + 3, '█', WHITE)
+  bigWord(g, word, { top: 3, h: hw, halo: true })
 }
 
 const warp: Phase = (g, t, { p, words }) => {
@@ -136,7 +138,7 @@ const warp: Phase = (g, t, { p, words }) => {
   // parole che arrivano addosso
   const word = wordAt(words, i, 'viaggio')
   const base = textMask(displayLines(word, 9), cols, rows, aspect, { fill: 0.86 })
-  const s = 0.15 + u ** 2.2 * 2.6
+  const s = 0.55 + u ** 2.4 * 2.4
   for (let y = 0; y < rows; y++) {
     const my = Math.floor((y - rows / 2) / s + rows / 2)
     if (my < 0 || my >= rows) continue
@@ -158,7 +160,7 @@ export const voyage: Scene = {
   id: 'voyage',
   name: 'viaggio',
   duration: 15,
-  cell: 16,
+  cell: 24,
   params: [
     { key: 'speed', label: 'velocità di volo', type: 'range', min: 1, max: 3, step: 1, def: 1 },
     { key: 'twist', label: 'torsione del tunnel', type: 'range', min: 0, max: 3, step: 0.1, def: 1 },
@@ -202,7 +204,7 @@ export const voyage: Scene = {
     }
 
     clearBands(g)
-    header(g, 'viaggio 05', `${PHASES[idx].name} ${idx + 1}/3`)
-    for (let x = 0; x < cols; x++) g.set(x, rows - HEAD + 1, x / cols < t ? '█' : '·', x / cols < t ? WHITE : DIM)
+    header(g, 'viaggio', PHASES[idx].name)
+    progress(g, t)
   },
 }

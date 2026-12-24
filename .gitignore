@@ -4,3 +4,4 @@ dist/
 *.log
 *.mp4
 .claude/
+reference/

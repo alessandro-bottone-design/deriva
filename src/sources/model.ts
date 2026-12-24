@@ -11,12 +11,23 @@ async function parse(file: File): Promise<Object3D> {
     return new OBJLoader().parse(await file.text())
   }
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
+  const { LoadingManager } = await import('three')
+  // un modello non può far scaricare niente dalla rete: valgono solo i dati che ha dentro
+  let external = false
+  const manager = new LoadingManager()
+  manager.setURLModifier((url) => {
+    if (/^(data|blob):/i.test(url)) return url
+    external = true
+    return 'data:,'
+  })
+  const missing = 'il modello usa file esterni: esporta un unico .glb'
   try {
-    const gltf = await new GLTFLoader().parseAsync(await file.arrayBuffer(), '')
+    const gltf = await new GLTFLoader(manager).parseAsync(await file.arrayBuffer(), '')
+    // una texture mancante non conta (si disegna solo la forma), la geometria sì
     return gltf.scene
   } catch (err) {
     console.warn(err)
-    throw new Error('modello non leggibile: esporta un .glb senza compressione')
+    throw new Error(external ? missing : 'modello non leggibile: esporta un .glb senza compressione')
   }
 }
 

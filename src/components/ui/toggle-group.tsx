@@ -30,7 +30,7 @@ function Segmented<T extends string | number>({
         <ToggleGroupPrimitive.Item
           key={o.value}
           value={String(o.value)}
-          className="h-4 min-w-0 flex-1 border-l border-line px-1 whitespace-nowrap text-muted first:border-l-0 hover:text-fg focus-visible:relative data-[state=on]:bg-fg data-[state=on]:font-bold data-[state=on]:text-bg"
+          className="h-4 max-lg:h-5 min-w-0 flex-1 border-l border-line px-1 whitespace-nowrap text-muted first:border-l-0 hover:text-fg focus-visible:relative data-[state=on]:bg-fg data-[state=on]:font-bold data-[state=on]:text-bg"
         >
           {o.label}
         </ToggleGroupPrimitive.Item>

@@ -17,10 +17,10 @@ const MARKS = [
 export function Stage({ host, format, label, dropping, message }: { host: React.RefObject<HTMLDivElement | null>; format: FormatId; label: string; dropping: boolean; message: string | null }) {
   const { w, h } = FORMATS[format]
   return (
-    <div className="[container-type:inline-size] [--fit:64dvh] max-lg:py-4 lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:[--fit:calc(100cqh-64px)] lg:[container-type:size]">
+    <div className="[container-type:inline-size] [--fit:64dvh] max-lg:py-3 lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:[--fit:calc(100cqh-48px)] lg:[container-type:size]">
       <div className="grid place-items-center lg:size-full">
         {/* il riquadro occupa lo spazio massimo senza cambiare proporzioni */}
-        <div className="relative w-[min(100cqw-64px,var(--fit)*var(--ratio))]" style={{ '--ratio': w / h, aspectRatio: `${w} / ${h}` } as React.CSSProperties}>
+        <div className="relative w-[min(100cqw-48px,var(--fit)*var(--ratio))]" style={{ '--ratio': w / h, aspectRatio: `${w} / ${h}` } as React.CSSProperties}>
           {MARKS.map((m) => (
             <span key={m} aria-hidden className={`absolute bg-edge ${m}`} />
           ))}

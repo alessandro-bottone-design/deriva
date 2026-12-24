@@ -215,7 +215,9 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
       // nel frattempo è stato scelto un altro file, o lo studio è stato chiuso
       if (id !== loadId || destroyed) {
         next.dispose()
-        return { name: next.name, kind: next.kind }
+        // se il file più recente è già pronto, è quello che l'interfaccia deve mostrare
+        const current = source ?? next
+        return { name: current.name, kind: current.kind }
       }
       const old = source
       source = next

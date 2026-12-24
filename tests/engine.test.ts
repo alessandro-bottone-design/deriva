@@ -128,6 +128,10 @@ describe('robustezza', () => {
         expect(g.ox).toBeGreaterThanOrEqual(24)
         expect(g.oy).toBeGreaterThanOrEqual(24)
         expect(g.W - g.ox - g.cols * g.cw).toBeGreaterThanOrEqual(24)
+        // niente margini larghi: la griglia prende tutte le celle che ci stanno
+        expect(g.W - g.ox * 2 - g.cols * g.cw).toBeLessThan(16)
+        expect(g.ox).toBeLessThanOrEqual(40)
+        expect(g.oy).toBeLessThanOrEqual(40)
       }
     }
     expect(snapCell(18)).toBe(16)

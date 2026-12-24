@@ -6,15 +6,12 @@ import type { FormatId } from './types'
 const MARGIN = 32
 
 /**
- * quante celle stanno in `size` lasciando un margine multiplo di 8.
- * se possibile il margine è uguale sui due lati.
+ * quante celle stanno in `size` lasciando almeno il margine minimo.
+ * il margine iniziale è un multiplo di 8; l'avanzo (meno di 16 px) resta in fondo.
  */
 function fit(size: number, cell: number): { count: number; offset: number } {
-  const max = Math.floor((size - MARGIN * 2) / cell)
-  for (let count = max; count > max - 16 && count > 0; count--) {
-    if ((size - count * cell) % 16 === 0) return { count, offset: (size - count * cell) / 2 }
-  }
-  return { count: max, offset: Math.floor((size - max * cell) / 16) * 8 }
+  const count = Math.floor((size - MARGIN * 2) / cell)
+  return { count, offset: Math.floor((size - count * cell) / 16) * 8 }
 }
 
 export class Grid {

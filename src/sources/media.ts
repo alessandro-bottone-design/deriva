@@ -6,7 +6,15 @@ import type { Source } from '.'
 let scratch: CanvasRenderingContext2D | null = null
 
 /** luminanza per cella; -1 fuori dall'immagine. adattata con proporzioni corrette. */
-function luminance(media: CanvasImageSource, mw: number, mh: number, cols: number, rows: number, aspect: number) {
+function luminance(
+  media: CanvasImageSource,
+  mw: number,
+  mh: number,
+  cols: number,
+  rows: number,
+  aspect: number,
+  silhouette = false,
+) {
   scratch ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
   const g = scratch
   g.canvas.width = cols
@@ -29,7 +37,13 @@ function luminance(media: CanvasImageSource, mw: number, mh: number, cols: numbe
     if (v < lo) lo = v
     if (v > hi) hi = v
   }
-  if (hi - lo > 0.05) for (let i = 0; i < out.length; i++) if (out[i] >= 0) out[i] = clamp((out[i] - lo) / (hi - lo))
+  // un logo nero su trasparente sparirebbe nel fondo nero: una tinta unica diventa sagoma piena
+  const flat = hi - lo <= 0.05
+  for (let i = 0; i < out.length; i++) {
+    if (out[i] < 0) continue
+    if (!flat) out[i] = clamp((out[i] - lo) / (hi - lo))
+    else if (silhouette) out[i] = 1
+  }
   return out
 }
 
@@ -68,7 +82,7 @@ export async function loadImage(file: File, name: string): Promise<Source> {
     name,
     sample: (cols, rows, aspect) =>
       cache.get(`${cols}x${rows}`, () =>
-        luminance(img, img.naturalWidth || 1000, img.naturalHeight || 1000, cols, rows, aspect),
+        luminance(img, img.naturalWidth || 1000, img.naturalHeight || 1000, cols, rows, aspect, true),
       ),
     dispose() {
       cache.clear()
