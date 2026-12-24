@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASCII MOTION</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside>
+  <header><b>ASCII MOTION</b><span id="status">pronto</span></header>
+
+  <nav id="scenes" aria-label="Pezzo"></nav>
+
+  <section>
+    <h2>Formato</h2>
+    <div id="formats" class="seg"></div>
+  </section>
+
+  <section>
+    <h2>Parole <small>una per riga</small></h2>
+    <textarea id="words" rows="6" spellcheck="false" aria-label="Parole"></textarea>
+    <label class="row"><span>Tutto maiuscolo</span><input type="checkbox" id="upper"></label>
+  </section>
+
+  <section>
+    <h2>Colore</h2>
+    <div id="swatches"></div>
+    <label class="row"><span>Accento</span><input type="color" id="accent"></label>
+    <label class="row"><span>Sfondo chiaro</span><input type="checkbox" id="light"></label>
+  </section>
+
+  <section>
+    <h2>Griglia e tempo</h2>
+    <label><span>Cella <output id="cellOut"></output></span><input type="range" id="cell" min="10" max="40" step="1"></label>
+    <label><span>Durata <output id="durOut"></output></span><input type="range" id="duration" min="2" max="30" step="1"></label>
+    <label><span>Cicli per loop <output id="speedOut"></output></span><input type="range" id="speed" min="1" max="4" step="1"></label>
+    <label class="row"><span>Caratteri</span><select id="ramp"></select></label>
+    <label class="row"><span>Seed</span><input type="number" id="seed" min="0" max="99999"></label>
+    <button id="vary">Variazione <kbd>R</kbd></button>
+  </section>
+
+  <section>
+    <h2 id="sceneTitle">Pezzo</h2>
+    <div id="sceneParams"></div>
+    <button id="reset">Ripristina</button>
+  </section>
+
+  <section id="drop">
+    <h2>File per SOLID</h2>
+    <p id="sourceName">Trascina qui immagine, video o .obj</p>
+    <div class="pair">
+      <label class="button">Scegli file<input type="file" id="file" accept="image/*,video/*,.obj" hidden></label>
+      <button id="clearSource" disabled>Togli</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Esporta</h2>
+    <label class="row"><span>FPS</span><select id="fps"><option>30</option><option>60</option></select></label>
+    <button id="mp4" class="primary">MP4 di questo pezzo</button>
+    <button id="all">Tutti: 5 pezzi × 3 formati</button>
+    <button id="png">PNG del fotogramma <kbd>S</kbd></button>
+    <button id="cancel" hidden>Annulla</button>
+    <progress id="progress" max="1" value="0" hidden></progress>
+  </section>
+
+  <section>
+    <h2>Preset</h2>
+    <div class="pair">
+      <button id="savePreset">Salva</button>
+      <label class="button">Carica<input type="file" id="loadPreset" accept=".json" hidden></label>
+    </div>
+  </section>
+</aside>
+
+<main>
+  <div id="stage"><canvas id="view"></canvas></div>
+  <footer>
+    <button id="play" aria-label="Play o pausa">Pausa</button>
+    <input type="range" id="scrub" min="0" max="0.999" step="0.001" value="0" aria-label="Posizione nel loop">
+    <output id="time"></output>
+  </footer>
+</main>
+
+<script type="module" src="js/ui.js"></script>
+</body>
+</html>
