@@ -4,11 +4,11 @@ import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 
 const STEPS = [
-  ['scegli il pezzo', 'sono cinque animazioni che tornano al punto di partenza senza scatti.'],
-  ['scegli il formato', 'orizzontale, verticale o 4:5. l’anteprima è quello che esporti.'],
-  ['regola', 'parole, cella, durata, caratteri e i parametri del pezzo. “variazione” cambia il seed.'],
-  ['porta un tuo file', 'trascina immagine, video o modello 3d sulla pagina: lo disegna il pezzo solido.'],
-  ['esporta', 'mp4 del pezzo, tutti i 15 video insieme o il png del fotogramma. per l’mp4 usa chrome o edge.'],
+  ['scegli il pezzo', 'sono quattro: moiré, glifi, fasce e mosaico. ognuno torna al punto di partenza.'],
+  ['formato e palette', 'orizzontale, verticale o 4:5, con sei coppie di colori piatti. l’anteprima è quello che esporti.'],
+  ['scegli il soggetto', 'nessuno, una forma generata, le tue parole o un file. trascina immagine, video o modello 3d sulla pagina.'],
+  ['regola', 'movimento da a scatti a fluido, pixel, durata, cicli e i parametri del pezzo. “variazione” cambia il seed.'],
+  ['esporta', 'mp4 del pezzo o tutti i 12 video, png 1x, 2x o 4x, oppure 6 varianti con seed diversi. per l’mp4 usa chrome o edge.'],
   ['conserva', '“salva” scarica un preset, “carica” lo riapre. le ultime impostazioni restano nel browser.'],
 ]
 
@@ -16,7 +16,7 @@ const KEYS = [
   ['spazio', 'pausa o riproduci'],
   ['r', 'variazione'],
   ['s', 'salva il png'],
-  ['1 – 5', 'cambia pezzo'],
+  ['1 – 4', 'cambia pezzo'],
 ]
 
 export function Help() {
@@ -26,7 +26,7 @@ export function Help() {
       open={open}
       onOpenChange={setOpen}
       title="come si usa"
-      description="motion graphics procedurali fatte di caratteri."
+      description="motion graphics procedurali fatte di pixel."
       trigger={
         <Button>
           <CircleHelp aria-hidden />

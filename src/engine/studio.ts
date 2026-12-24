@@ -2,17 +2,17 @@
 import p5 from 'p5'
 import { download, safeName } from '../export/download'
 import { recordMp4 } from '../export/mp4'
-import { SCENES } from '../scenes'
+import { SCENES, SCENE_MAP } from '../scenes'
 import { loadSource, type Source } from '../sources'
-import { compose } from './compose'
-import { Painter } from './atlas'
+import { compose, stepTime } from './compose'
 import { loadFonts } from './fonts'
-import { FORMATS, snapCell } from './formats'
-import { Grid } from './grid'
+import { FORMATS, snapPixel } from './formats'
+import { PALETTES } from './palette'
+import { Raster, paint } from './raster'
 import { Lru } from './lru'
 import { clamp, frac, makeNoise } from './noise'
 import { clearMasks } from './textmask'
-import type { ExportJob, FormatId, ProjectState, SceneConfig, SceneId, SourceInfo, Studio } from './types'
+import type { ExportJob, FormatId, PngScale, ProjectState, SceneConfig, SceneId, SourceInfo, Studio } from './types'
 import { normalizeWords } from './words'
 
 type DirectoryPicker = (opts: { mode: 'readwrite' }) => Promise<FileSystemDirectoryHandle>
@@ -23,8 +23,9 @@ const finite = (v: number, fallback: number) => (Number.isFinite(v) ? v : fallba
 function safeConf(c: SceneConfig): SceneConfig {
   return {
     ...c,
-    cell: snapCell(c.cell),
+    pixel: snapPixel(c.pixel),
     duration: clamp(finite(c.duration, 8), 1, 60),
+    motion: clamp(finite(c.motion, 0.5)),
     speed: Math.round(clamp(finite(c.speed, 1), 1, 4)),
     seed: Math.round(clamp(finite(c.seed, 0), 0, 99999)),
   }
@@ -48,8 +49,7 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
   const errors = new Set<(message: string) => void>()
 
   const trash: Source[] = []
-  const painter = new Painter()
-  const grids = new Lru<string, Grid>(8)
+  const rasters = new Lru<string, Raster>(8)
   const noises = new Lru<number, ReturnType<typeof makeNoise>>(16)
 
   let canvas!: HTMLCanvasElement
@@ -63,15 +63,63 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
     Object.assign(canvas.style, { width: '100%', height: '100%', objectFit: 'contain', display: 'block' })
   }
 
-  /** disegna il fotogramma u (0..1) di un pezzo in un formato */
-  async function frame(u: number, s: ProjectState, list: string[], scene: SceneId, format: FormatId, src: Source | null) {
+  /** il raster del fotogramma u (0..1) di un pezzo in un formato */
+  function raster(u: number, s: ProjectState, list: string[], scene: SceneId, format: FormatId, src: Source | null) {
     const conf = safeConf(s.scenes[scene])
-    if (scene === 'solid' && src?.kind === 'video') await src.seek(frac(u * conf.speed))
+    const { w, h } = FORMATS[format]
+    const dot = Math.max(1, Math.round(SCENE_MAP[scene].dot(conf.pixel)))
+    const r = rasters.get(`${format}:${dot}`, () => new Raster(w, h, dot))
+    compose(r, scene, conf, u, list, noises.get(conf.seed, () => makeNoise(conf.seed)), src)
+    return r
+  }
+
+  async function seekSource(u: number, s: ProjectState, scene: SceneId, src: Source | null) {
+    const conf = safeConf(s.scenes[scene])
+    if (conf.subject === 'file' && src?.kind === 'video') await src.seek(frac(stepTime(u, conf) * conf.speed))
+  }
+
+  /** disegna sul canvas dell'anteprima */
+  async function frame(u: number, s: ProjectState, list: string[], scene: SceneId, format: FormatId, src: Source | null) {
+    await seekSource(u, s, scene, src)
     if (destroyed) return
-    const grid = grids.get(`${format}:${conf.cell}`, () => new Grid(format, conf.cell))
-    compose(grid, scene, conf, u, list, noises.get(conf.seed, () => makeNoise(conf.seed)), src)
+    const r = raster(u, s, list, scene, format, src)
     resize(format)
-    painter.draw(ctx, grid)
+    paint(ctx, r, PALETTES[s.palette] ?? PALETTES.grigi)
+  }
+
+  /** un png alla scala richiesta, su un canvas a parte */
+  async function png(s: ProjectState, list: string[], src: Source | null, at: number, scale: PngScale): Promise<Blob> {
+    const { scene, format, palette } = s
+    await seekSource(at, s, scene, src)
+    const r = raster(at, s, list, scene, format, src)
+    const out = document.createElement('canvas')
+    out.width = r.W * scale
+    out.height = r.H * scale
+    paint(out.getContext('2d')!, r, PALETTES[palette] ?? PALETTES.grigi, scale)
+    const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/png'))
+    if (!blob) throw new Error('png non creato')
+    return blob
+  }
+
+  /** cartella scelta dall'utente, null = download singoli */
+  async function pickDirectory(): Promise<FileSystemDirectoryHandle | null | 'cancelled'> {
+    const picker = (window as unknown as { showDirectoryPicker?: DirectoryPicker }).showDirectoryPicker
+    if (!picker) return null
+    try {
+      return await picker.call(window, { mode: 'readwrite' })
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return 'cancelled'
+      // cartella non disponibile: si scaricano i file uno per uno
+      console.warn(err)
+      return null
+    }
+  }
+
+  async function save(dir: FileSystemDirectoryHandle | null, blob: Blob, name: string) {
+    if (!dir) return download(blob, name)
+    const writer = await (await dir.getFileHandle(name, { create: true })).createWritable()
+    await writer.write(blob)
+    await writer.close()
   }
 
   /** un file sostituito si libera solo quando nessuno lo sta più usando */
@@ -141,17 +189,8 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
     const src = source
 
     // la finestra di scelta va aperta subito, finché vale il clic dell'utente
-    let dir: FileSystemDirectoryHandle | null = null
-    const picker = (window as unknown as { showDirectoryPicker?: DirectoryPicker }).showDirectoryPicker
-    if (jobs.length > 1 && picker) {
-      try {
-        dir = await picker.call(window, { mode: 'readwrite' })
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return 'cancelled'
-        // cartella non disponibile: si scaricano i file uno per uno
-        console.warn(err)
-      }
-    }
+    const dir = jobs.length > 1 ? await pickDirectory() : null
+    if (dir === 'cancelled') return 'cancelled'
     await painting
 
     for (let i = 0; i < jobs.length; i++) {
@@ -168,11 +207,7 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
         onProgress: (k) => onProgress((i + k) / jobs.length, name),
       })
       if (!blob) return 'cancelled'
-      if (dir) {
-        const writer = await (await dir.getFileHandle(name, { create: true })).createWritable()
-        await writer.write(blob)
-        await writer.close()
-      } else download(blob, name)
+      await save(dir, blob, name)
     }
     return 'done'
   }
@@ -232,17 +267,46 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
       dirty = true
       retire(old)
     },
-    async savePng() {
+    async savePng(scale = 1) {
       if (exporting) throw new Error("aspetta la fine dell'export")
       while (painting) await painting
       const { scene, format } = state
-      const work = frame(t, state, words, scene, format, source)
+      const work = png(state, words, source, t, scale)
       // intanto l'anteprima aspetta
-      painting = work.catch(() => {}).finally(() => (painting = null))
-      await work
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-      if (!blob) throw new Error('png non creato')
-      download(blob, fileName(scene, format, 'png'))
+      painting = work.then(() => {}).catch(() => {}).finally(() => (painting = null))
+      download(await work, fileName(scene, format, 'png').replace('.png', `-${scale}x.png`))
+    },
+    async saveSeries(scale = 1) {
+      if (exporting) throw new Error('un export è già in corso')
+      const own = new AbortController()
+      exporting = own
+      sketch.noLoop()
+      try {
+        const snapshot = structuredClone(state)
+        const list = words
+        const src = source
+        const at = t
+        const dir = await pickDirectory()
+        if (dir === 'cancelled') return 'cancelled'
+        await painting
+        const conf = snapshot.scenes[snapshot.scene]
+        const first = conf.seed
+        for (let i = 0; i < 6; i++) {
+          if (own.signal.aborted) return 'cancelled'
+          conf.seed = (first + i) % 100000
+          const name = fileName(snapshot.scene, snapshot.format, 'png').replace('.png', `-seed${conf.seed}.png`)
+          await save(dir, await png(snapshot, list, src, at, scale), name)
+        }
+        return 'done'
+      } finally {
+        exporting = null
+        dirty = true
+        trash.splice(0).forEach((s) => s.dispose())
+        if (!destroyed) {
+          last = performance.now()
+          sketch.loop()
+        }
+      }
     },
     async exportMp4(jobs, { signal, onProgress }) {
       if (exporting) throw new Error('un export è già in corso')
@@ -273,8 +337,7 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
       source?.dispose()
       source = null
       trash.splice(0).forEach((s) => s.dispose())
-      painter.clear()
-      grids.clear()
+      rasters.clear()
       clearMasks()
     },
   }

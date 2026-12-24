@@ -1,6 +1,6 @@
 import type { ProjectState, SceneId, SceneMeta } from '../../engine/types'
 
-/** I cinque pezzi come indice di un catalogo: il numero è anche il tasto. */
+/** I quattro pezzi come indice di un catalogo: il numero è anche il tasto. */
 export function Pieces({ scenes, state, onPick }: { scenes: readonly SceneMeta[]; state: ProjectState; onPick: (id: SceneId) => void }) {
   return (
     <ol className="p-1">

@@ -15,126 +15,119 @@ vi.mock('../src/engine/textmask', () => ({
 }))
 
 import { compose } from '../src/engine/compose'
-import { CELLS, FORMATS, snapCell } from '../src/engine/formats'
-import { Grid } from '../src/engine/grid'
+import { FORMATS, PIXELS } from '../src/engine/formats'
 import { loopNoise, makeNoise } from '../src/engine/noise'
 import { Lru } from '../src/engine/lru'
-import type { FormatId, SceneConfig, SceneId } from '../src/engine/types'
+import { Raster } from '../src/engine/raster'
+import type { FormatId, ParamValue, PixelSize, SceneConfig, SceneId, SubjectId } from '../src/engine/types'
 import { displayLines, normalizeWords } from '../src/engine/words'
-import { SCENE_MAP, SCENES } from '../src/scenes'
+import { SCENE_MAP, SCENES, SUBJECTS } from '../src/scenes'
 import type { SceneSource } from '../src/scenes/types'
 
 const WORDS = ['forma', 'segnale', 'rumore', 'ciclo', 'il codice è design']
-const BAND = 2
+const FORMAT_IDS = Object.keys(FORMATS) as FormatId[]
+
+const image: SceneSource = { name: 'foto', sample: (c, r) => Float32Array.from({ length: c * r }, (_, i) => (i % 7) / 7) }
 
 const config = (id: SceneId, extra: Partial<SceneConfig> = {}): SceneConfig => ({
-  cell: 32,
-  duration: SCENE_MAP[id].duration,
+  pixel: 32,
+  duration: 4,
   speed: 1,
-  ramp: 'classico',
   seed: 7,
+  motion: 1,
+  subject: SCENE_MAP[id].subject,
+  shape: 'sequenza',
   p: {},
   ...extra,
 })
 
-/** il contenuto senza testata e piede (timecode e barre di avanzamento) */
-function body(g: Grid): string[] {
-  const out: string[] = []
-  for (let i = BAND * g.cols; i < (g.rows - BAND) * g.cols; i++) out.push(`${g.chars[i]}|${g.fg[i]}|${g.bg[i]}`)
-  return out
+const rasterFor = (id: SceneId, format: FormatId, pixel: PixelSize) => {
+  const { w, h } = FORMATS[format]
+  return new Raster(w, h, Math.max(1, Math.round(SCENE_MAP[id].dot(pixel))))
 }
 
-const changed = (a: string[], b: string[]) => a.reduce((n, v, i) => n + (v === b[i] ? 0 : 1), 0)
+function frame(id: SceneId, u: number, extra: Partial<SceneConfig> = {}, format: FormatId = 'h', words = WORDS) {
+  const conf = config(id, extra)
+  const r = rasterFor(id, format, conf.pixel)
+  compose(r, id, conf, u, words, makeNoise(conf.seed), conf.subject === 'file' ? image : null)
+  return r.data
+}
 
-const variants: [string, SceneId, Record<string, string | number>, SceneSource | null][] = [
-  ...SCENES.map((s) => [s.id, s.id, {}, null] as [string, SceneId, Record<string, string>, null]),
-  ['segnale senza cambi', 'signal', { shuffle: 1 }, null],
-  ['terreno', 'voyage', { phase: 'terreno' }, null],
-  ['salto', 'voyage', { phase: 'salto' }, null],
-  ['tunnel', 'voyage', { phase: 'tunnel' }, null],
-  ['immagine', 'solid', {}, { name: 'foto', sample: (c, r) => Float32Array.from({ length: c * r }, (_, i) => (i % 7) / 7) }],
-  [
-    'modello',
-    'solid',
-    {},
-    { name: 'tri', mesh: { positions: Float32Array.from([-1, -1, 0, 1, -1, 0, 0, 1, 0.5]), faces: Uint32Array.from([0, 1, 2]) } },
-  ],
+const changed = (a: Uint8Array, b: Uint8Array) => a.reduce((n, v, i) => n + (v === b[i] ? 0 : 1), 0)
+const valid = (data: Uint8Array) => data.every((v) => v <= 3)
+
+/** ogni scelta di ogni parametro, presa dalle definizioni del pezzo */
+const variants = (id: SceneId): Record<string, ParamValue>[] => [
+  {},
+  ...SCENE_MAP[id].params.flatMap((def): Record<string, ParamValue>[] => {
+    if (def.type === 'select') return def.options.map((o) => ({ [def.key]: o }))
+    if (def.type === 'toggle') return [{ [def.key]: !def.def }]
+    return [{ [def.key]: def.min }, { [def.key]: def.max }]
+  }),
 ]
 
-describe.each(variants)('%s', (_, id, p, source) => {
-  const noise = makeNoise(7)
-  const grid = new Grid('h', 32)
-  const scene = SCENE_MAP[id]
-  const defaults = Object.fromEntries(scene.params.map((d) => [d.key, d.def]))
-  const env = { p: { ...defaults, ...p }, seed: 7, words: WORDS, noise, ramp: [...' .:-=+*#%@'], source }
-  const at = (t: number) => {
-    grid.clear()
-    scene.render(grid, t, env)
-    return body(grid)
-  }
+describe.each(SCENES.map((s) => s.id))('%s', (id) => {
+  it.each([0, 0.5, 1])('il loop si chiude, movimento %s', { timeout: 60_000 }, (motion) => {
+    expect(changed(frame(id, 0, { motion }), frame(id, 1, { motion }))).toBe(0)
 
-  it('t = 1 coincide con t = 0', () => {
-    expect(changed(at(0), at(1))).toBe(0)
-  })
-
-  it('la giuntura non salta più di un fotogramma qualsiasi', () => {
-    const frames = scene.duration * 30
-    let previous = at(0)
+    const frames = 4 * 30
+    let previous = frame(id, 0, { motion })
     const first = previous
     let worst = 0
     for (let i = 1; i < frames; i++) {
-      const next = at(i / frames)
+      const next = frame(id, i / frames, { motion })
       worst = Math.max(worst, changed(previous, next))
       previous = next
     }
-    // 10% di tolleranza: nel terminale ogni battuta è uno stacco, di ampiezza variabile
+    // la giuntura non salta più di un fotogramma qualsiasi (10% di tolleranza)
     expect(changed(previous, first)).toBeLessThanOrEqual(worst * 1.1)
   })
-})
 
-describe('robustezza', () => {
-  const cases: [string, string][] = [
-    ['vuoto', ''],
-    ['solo emoji', '🔥🔥\n🚀'],
-    ['lunghissima', 'supercalifragilistichespiralidoso'.repeat(5)],
-    ['frase', 'uno due tre quattro cinque sei sette otto nove dieci'],
-  ]
-
-  it.each(cases)('parole: %s', (_, raw) => {
-    const words = normalizeWords(raw)
-    for (const scene of SCENES) {
-      for (const cell of [8, 32]) {
-        const g = new Grid('v', cell)
-        for (const u of [0, 0.3, 0.5, 0.8]) compose(g, scene.id, config(scene.id, { cell }), u, words, makeNoise(1), null)
-        expect(g.chars).toHaveLength(g.cols * g.rows)
-        expect(g.chars.every((c) => typeof c === 'string' && c.length === 1)).toBe(true)
-        expect(g.chars.join('')).toBe(g.chars.join('').toLocaleLowerCase('it'))
-      }
+  it.each(SUBJECTS)('deterministico con soggetto %s', { timeout: 30_000 }, (subject: SubjectId) => {
+    for (const u of [0, 0.37, 0.81]) {
+      const a = frame(id, u, { subject })
+      frame(id, 0.5, { subject, seed: 123 })
+      expect(changed(a, frame(id, u, { subject }))).toBe(0)
+      expect(valid(a)).toBe(true)
     }
   })
 
+  it('ogni parametro è deterministico e disegna indici validi', { timeout: 60_000 }, () => {
+    for (const p of variants(id)) {
+      const a = frame(id, 0.3, { p })
+      expect(valid(a), JSON.stringify(p)).toBe(true)
+      expect(changed(a, frame(id, 0.3, { p })), JSON.stringify(p)).toBe(0)
+    }
+  })
+
+  it('regge formati, pixel e parole difficili', { timeout: 60_000 }, () => {
+    const cases = ['', '🔥🔥\n🚀', 'supercalifragilistichespiralidoso'.repeat(5), 'uno due tre quattro cinque sei sette otto nove dieci']
+    for (const format of FORMAT_IDS) {
+      for (const pixel of [PIXELS[0], PIXELS[PIXELS.length - 1]]) {
+        expect(valid(frame(id, 0.6, { pixel }, format))).toBe(true)
+      }
+    }
+    for (const raw of cases) expect(valid(frame(id, 0.4, { subject: 'parole' }, 'v', normalizeWords(raw)))).toBe(true)
+  })
+})
+
+describe('parti comuni', () => {
   it('normalizza in minuscolo e toglie ciò che il font non ha', () => {
     expect(normalizeWords('  CIAO 🔥 Mondo \n\n漢字\nPERCHÉ')).toEqual(['ciao mondo', 'perché'])
     expect(displayLines('a'.repeat(40)).every((l) => l.length <= 12)).toBe(true)
     expect(displayLines('uno due tre quattro cinque sei sette otto nove').length).toBeLessThanOrEqual(5)
   })
 
-  it('i margini della griglia sono multipli di 8 e almeno 24 px', () => {
-    for (const format of Object.keys(FORMATS) as FormatId[]) {
-      for (const cell of CELLS) {
-        const g = new Grid(format, cell)
-        expect(g.ox % 8).toBe(0)
-        expect(g.oy % 8).toBe(0)
-        expect(g.ox).toBeGreaterThanOrEqual(24)
-        expect(g.oy).toBeGreaterThanOrEqual(24)
-        expect(g.W - g.ox - g.cols * g.cw).toBeGreaterThanOrEqual(24)
-        // niente margini larghi: la griglia prende tutte le celle che ci stanno
-        expect(g.W - g.ox * 2 - g.cols * g.cw).toBeLessThan(16)
-        expect(g.ox).toBeLessThanOrEqual(40)
-        expect(g.oy).toBeLessThanOrEqual(40)
+  it('il raster copre tutto il formato', () => {
+    for (const format of FORMAT_IDS) {
+      for (const { id } of SCENES) {
+        for (const pixel of PIXELS) {
+          const r = rasterFor(id, format, pixel)
+          expect(r.cols * r.dot).toBeGreaterThanOrEqual(r.W)
+          expect(r.rows * r.dot).toBeGreaterThanOrEqual(r.H)
+        }
       }
     }
-    expect(snapCell(18)).toBe(16)
   })
 
   it('il rumore si chiude e le cache restano limitate', () => {

@@ -23,7 +23,7 @@ export function useShortcuts(actions: Shortcuts, enabled: boolean): void {
       actions.toggle()
     } else if (key === 'r') actions.vary()
     else if (key === 's') actions.png()
-    else if (/^[1-5]$/.test(key)) actions.pick(Number(key) - 1)
+    else if (/^[1-4]$/.test(key)) actions.pick(Number(key) - 1)
   })
 
   useEffect(() => {

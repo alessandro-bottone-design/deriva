@@ -26,7 +26,7 @@ export function Stage({ host, format, label, dropping, message }: { host: React.
           ))}
           <div ref={host} role="img" aria-label={label} className="absolute inset-0 overflow-hidden [&_canvas]:block [&_canvas]:!size-full [&_canvas]:object-contain" />
           {message && <p className="absolute inset-0 grid place-items-center p-2 text-center text-muted">{message}</p>}
-          {dropping && <p className="absolute inset-0 grid place-items-center border border-dashed border-fg bg-bg/90 p-2 text-center text-sm font-bold">rilascia per usarlo in solido</p>}
+          {dropping && <p className="absolute inset-0 grid place-items-center border border-dashed border-fg bg-bg/90 p-2 text-center text-sm font-bold">rilascia per usarlo come soggetto</p>}
         </div>
       </div>
     </div>

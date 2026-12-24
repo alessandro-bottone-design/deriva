@@ -1,5 +1,6 @@
 // Tutto ciò che arriva da fuori (localStorage, preset) passa di qui: niente è dato per buono.
-import type { FormatId, ParamDef, ParamValue, ProjectState, RampId, SceneConfig, SceneMeta } from '../engine/types'
+import { PIXELS, snapPixel } from '../engine/formats'
+import type { FormatId, PaletteId, ParamDef, ParamValue, ProjectState, SceneConfig, SceneMeta, ShapeId, SubjectId } from '../engine/types'
 import { createDefaults, LIMITS, type Catalog } from './defaults'
 
 type Obj = Record<string, unknown>
@@ -32,14 +33,18 @@ export function sanitizeParam(def: ParamDef, v: unknown): ParamValue {
   }
 }
 
-function sanitizeScene(meta: SceneMeta, base: SceneConfig, data: unknown, ramps: readonly string[]): SceneConfig {
-  const cell = own(data, 'cell')
+function sanitizeScene(meta: SceneMeta, base: SceneConfig, data: unknown, catalog: Catalog): SceneConfig {
+  const pixel = own(data, 'pixel')
+  const motion = own(data, 'motion')
+  const { min, max, step } = LIMITS.motion
   return {
-    cell: isNum(cell) ? LIMITS.cell.reduce<number>((best, c) => (Math.abs(c - cell) < Math.abs(best - cell) ? c : best), LIMITS.cell[0]) : base.cell,
+    pixel: isNum(pixel) ? (PIXELS.includes(pixel as SceneConfig['pixel']) ? (pixel as SceneConfig['pixel']) : snapPixel(pixel)) : base.pixel,
     duration: int(own(data, 'duration'), LIMITS.duration, base.duration),
     speed: int(own(data, 'speed'), LIMITS.speed, base.speed),
-    ramp: oneOf<RampId>(own(data, 'ramp'), ramps, base.ramp),
     seed: int(own(data, 'seed'), LIMITS.seed, base.seed),
+    motion: isNum(motion) ? snap(motion, min, max, step) : base.motion,
+    subject: oneOf<SubjectId>(own(data, 'subject'), catalog.subjects, base.subject),
+    shape: oneOf<ShapeId>(own(data, 'shape'), catalog.shapes, base.shape),
     p: Object.fromEntries(meta.params.map((def) => [def.key, sanitizeParam(def, own(own(data, 'p'), def.key))])),
   }
 }
@@ -54,10 +59,11 @@ export function sanitizeState(data: unknown, catalog: Catalog): ProjectState {
   return {
     scene: oneOf(own(data, 'scene'), catalog.scenes.map((s) => s.id), base.scene),
     format: oneOf<FormatId>(own(data, 'format'), catalog.formats, base.format),
+    palette: oneOf<PaletteId>(own(data, 'palette'), catalog.palettes, base.palette),
     words: typeof words === 'string' ? sanitizeWords(words) : base.words,
     fps: oneOf<30 | 60>(own(data, 'fps'), [30, 60], base.fps),
     scenes: Object.fromEntries(
-      catalog.scenes.map((meta) => [meta.id, sanitizeScene(meta, base.scenes[meta.id], own(own(data, 'scenes'), meta.id), catalog.ramps)]),
+      catalog.scenes.map((meta) => [meta.id, sanitizeScene(meta, base.scenes[meta.id], own(own(data, 'scenes'), meta.id), catalog)]),
     ) as ProjectState['scenes'],
   }
 }

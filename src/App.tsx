@@ -2,17 +2,17 @@ import { MotionConfig } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Help } from './components/Help'
 import { Export, type Progress } from './components/panels/Export'
-import { GridPanel } from './components/panels/Grid'
+import { Color } from './components/panels/Color'
+import { MotionPanel } from './components/panels/Motion'
 import { Params } from './components/panels/Params'
 import { Pieces } from './components/panels/Pieces'
 import { Presets } from './components/panels/Presets'
-import { Source } from './components/panels/Source'
-import { Words } from './components/panels/Words'
+import { Subject } from './components/panels/Subject'
 import { Stage } from './components/Stage'
 import { Transport } from './components/Transport'
 import { Segmented } from './components/ui/toggle-group'
 import { FORMATS } from './engine/formats'
-import type { ExportJob, FormatId, ProjectState, SceneConfig, SceneId, SourceInfo } from './engine/types'
+import type { ExportJob, FormatId, PngScale, ProjectState, SceneConfig, SceneId, SourceInfo } from './engine/types'
 import { download } from './export/download'
 import { useShortcuts } from './lib/useShortcuts'
 import { useStudio } from './lib/useStudio'
@@ -33,11 +33,13 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const [dropping, setDropping] = useState(false)
   const [progress, setProgress] = useState<Progress | null>(null)
+  const [series, setSeries] = useState(false)
+  const [scale, setScale] = useState<PngScale>(1)
   const abort = useRef<AbortController | null>(null)
   const host = useRef<HTMLDivElement>(null)
 
   const studio = useStudio(host, state, setStatus)
-  const exporting = progress !== null
+  const exporting = progress !== null || series
   const scene = SCENES.find((s) => s.id === state.scene) ?? SCENES[0]
   const config = state.scenes[scene.id]
   const format = FORMATS[state.format]
@@ -66,10 +68,24 @@ export default function App() {
   }
 
   const png = () => {
-    studio?.savePng().then(
-      () => setStatus('png salvato'),
+    studio?.savePng(scale).then(
+      () => setStatus(`png ${scale}x salvato`),
       (err) => setStatus(`errore: ${message(err)}`),
     )
+  }
+
+  // saveSeries va chiamata subito, dentro il clic: può aprire la scelta della cartella
+  const saveSeries = () => {
+    if (!studio || abort.current || series) return
+    setSeries(true)
+    setStatus('salvo la serie…')
+    studio
+      .saveSeries(scale)
+      .then(
+        (result) => setStatus(result === 'done' ? 'serie salvata' : 'serie annullata'),
+        (err) => setStatus(`errore: ${message(err)}`),
+      )
+      .finally(() => setSeries(false))
   }
 
   const openFile = useCallback(
@@ -79,7 +95,8 @@ export default function App() {
       setStatus('carico…')
       try {
         setSource(await studio.loadFile(file))
-        setState((s) => ({ ...s, scene: 'solid' }))
+        // il file diventa il soggetto del pezzo aperto
+        setState((s) => ({ ...s, scenes: { ...s.scenes, [s.scene]: { ...s.scenes[s.scene], subject: 'file' } } }))
         setStatus('file caricato')
       } catch (err) {
         setStatus(`errore: ${message(err)}`)
@@ -122,7 +139,7 @@ export default function App() {
   }, [openFile])
 
   const exportJobs = async (jobs: ExportJob[]) => {
-    if (!studio || abort.current) return
+    if (!studio || abort.current || series) return
     const controller = new AbortController()
     abort.current = controller
     setProgress({ ratio: 0, file: '' })
@@ -194,23 +211,37 @@ export default function App() {
         </nav>
 
         <div inert={exporting} className="border-line inert:opacity-40 lg:col-start-3 lg:row-span-2 lg:row-start-2 lg:min-h-0 lg:overflow-y-auto lg:border-l">
-          <Words value={state.words} onChange={(words) => patch({ words: sanitizeWords(words) })} />
+          <Color value={state.palette} onChange={(palette) => patch({ palette })} />
+          <Subject
+            config={config}
+            words={state.words}
+            source={source}
+            loading={loading}
+            onChange={(next) => configure((c) => ({ ...c, ...next }))}
+            onWords={(words) => patch({ words: sanitizeWords(words) })}
+            onFile={openFile}
+            onClear={clearFile}
+          />
           <Params
             scene={scene}
             config={config}
             onChange={(key, value) => configure((c) => ({ ...c, p: { ...c.p, [key]: value } }))}
             onReset={() => configure(() => sceneDefaults(scene))}
           />
-          <GridPanel config={config} onChange={(next) => configure((c) => ({ ...c, ...next }))} onVary={vary} />
-          <Source source={source} loading={loading} onFile={openFile} onClear={clearFile} />
+          <MotionPanel config={config} onChange={(next) => configure((c) => ({ ...c, ...next }))} onVary={vary} />
         </div>
 
         <div className="border-line max-lg:border-t lg:col-start-1 lg:row-start-3 lg:min-h-0 lg:overflow-y-auto lg:border-r">
           <Export
             fps={state.fps}
             progress={progress}
+            series={series}
+            videos={SCENES.length * FORMAT_IDS.length}
+            scale={scale}
             disabled={!studio}
             onFps={(fps) => patch({ fps })}
+            onScale={setScale}
+            onSeries={saveSeries}
             onMp4={() => exportJobs([{ scene: state.scene, format: state.format }])}
             onAll={() => exportJobs(SCENES.flatMap((s) => FORMAT_IDS.map((f) => ({ scene: s.id, format: f }))))}
             onPng={png}

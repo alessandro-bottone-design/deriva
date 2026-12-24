@@ -1,20 +1,11 @@
-import type { RampId, SceneId, SceneMeta } from '../engine/types'
-import { flow } from './flow'
-import { signal } from './signal'
-import { solid } from './solid'
-import { type } from './type'
+import type { SceneId, SceneMeta, ShapeId, SubjectId } from '../engine/types'
+import { fasce } from './fasce'
+import { glifi } from './glifi'
+import { moire } from './moire'
+import { mosaico } from './mosaico'
 import type { Scene } from './types'
-import { voyage } from './voyage'
 
-export const SCENE_MAP: Record<SceneId, Scene> = { signal, type, flow, solid, voyage }
-
-export const SCENES: SceneMeta[] = [signal, type, flow, solid, voyage]
-
-export const RAMPS: Record<RampId, string> = {
-  classico: ' .:-=+*#%@',
-  blocchi: ' ░▒▓█',
-  punti: ' ·∙•●',
-  codice: ' .;=+x$&#@',
-  binario: '  .01',
-  linee: ' .-~=≡#',
-}
+export const SCENE_MAP: Record<SceneId, Scene> = { moire, glifi, fasce, mosaico }
+export const SCENES: SceneMeta[] = [moire, glifi, fasce, mosaico]
+export const SHAPES: readonly ShapeId[] = ['sequenza', 'toro', 'sfere', 'telaio', 'onda', 'ottaedro', 'cubo']
+export const SUBJECTS: readonly SubjectId[] = ['nessuno', 'forma', 'parole', 'file']

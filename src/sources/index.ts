@@ -1,4 +1,4 @@
-// file dell'utente per il pezzo "solido": immagine, video o modello 3d.
+// file dell'utente usato come soggetto: immagine, video o modello 3d.
 import type { SceneSource } from '../scenes/types'
 import { loadImage, loadVideo } from './media'
 import { loadModel } from './model'

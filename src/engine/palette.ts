@@ -1,27 +1,24 @@
-// una sola palette di grigi neutri (r = g = b). la gerarchia si fa con luminosità, peso e inversione.
+// colori piatti, a indici: i pezzi scrivono 0..3, la palette decide cosa sono. niente gradienti.
+import type { PaletteId } from './types'
 
-export const WHITE = 0
-export const LIGHT = 1
-export const GREY = 2
-export const DIM = 3
-/** colore del fondo: testo sopra i blocchi bianchi */
-export const INK = 4
-/** bianco in 700 */
-export const BOLD = 5
-/** inchiostro in 700 */
-export const INKBOLD = 6
-export const NONE = 255
+export const BG = 0
+export const INK = 1
+export const MID = 2
+export const LIGHT = 3
 
-export const BACKGROUND = '#0a0a0a'
-export const COLORS: readonly { color: string; weight: 400 | 700 }[] = [
-  { color: '#f0f0f0', weight: 400 },
-  { color: '#c4c4c4', weight: 400 },
-  { color: '#8a8a8a', weight: 400 },
-  { color: '#4c4c4c', weight: 400 },
-  { color: BACKGROUND, weight: 400 },
-  { color: '#ffffff', weight: 700 },
-  { color: BACKGROUND, weight: 700 },
-]
+export interface Palette {
+  name: string
+  colors: readonly [string, string, string, string]
+}
+
+export const PALETTES: Record<PaletteId, Palette> = {
+  grigi: { name: 'grigi', colors: ['#0a0a0a', '#f0f0f0', '#6e6e6e', '#b8b8b8'] },
+  carta: { name: 'carta e inchiostro', colors: ['#e6e6e6', '#111111', '#6e6e6e', '#a8a8a8'] },
+  pervinca: { name: 'pervinca e prugna', colors: ['#7d82fa', '#660d33', '#660d33', '#660d33'] },
+  arancio: { name: 'arancio e prugna', colors: ['#ff5500', '#660d33', '#660d33', '#660d33'] },
+  crema: { name: 'crema e rosa', colors: ['#dde9a6', '#ff85fb', '#ff85fb', '#ff85fb'] },
+  neon: { name: 'neon su nero', colors: ['#000000', '#00f0ff', '#8cff00', '#f0f0f0'] },
+}
 
 export const FONT_FAMILY = '"JetBrains Mono"'
 export const FONT = `${FONT_FAMILY}, monospace`
