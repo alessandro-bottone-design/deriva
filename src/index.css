@@ -1,0 +1,94 @@
+@import 'tailwindcss';
+
+/*
+  regole: spazi solo 8 16 24 32 (p-1 p-2 p-3 p-4), una scala di grigi, un font,
+  due pesi, niente ombre, gradienti o arrotondamenti, tutto minuscolo.
+*/
+@theme {
+  --spacing: 8px;
+
+  --color-*: initial;
+  --color-bg: #0a0a0a;
+  --color-surface: #141414;
+  --color-line: #2b2b2b;
+  --color-edge: #6b6b6b;
+  --color-muted: #9a9a9a;
+  --color-fg: #f0f0f0;
+  --color-transparent: transparent;
+
+  --font-*: initial;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-weight-*: initial;
+  --font-weight-normal: 400;
+  --font-weight-bold: 700;
+
+  --text-*: initial;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 24px;
+  --text-xl: 24px;
+  --text-xl--line-height: 32px;
+
+  --radius-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    line-height: 16px;
+    font-synthesis: none;
+    /* i caratteri dei set devono restare separati */
+    font-variant-ligatures: none;
+    text-transform: lowercase;
+    -webkit-font-smoothing: antialiased;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    text-transform: lowercase;
+    font-variant-ligatures: none;
+  }
+  b,
+  strong,
+  th,
+  h1,
+  h2,
+  h3 {
+    font-weight: 700;
+  }
+  button:not(:disabled),
+  [role='switch'] {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-fg);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-fg);
+    color: var(--color-bg);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line) transparent;
+  }
+}
+
+/* icone: una sola misura e un solo spessore */
+.lucide {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  stroke-width: 1.5px;
+}
