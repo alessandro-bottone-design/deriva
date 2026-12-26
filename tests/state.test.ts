@@ -1,119 +1,98 @@
-import { describe, expect, it } from 'vitest'
-import type { SceneMeta } from '../src/engine/types'
-import { CATALOG } from '../src/state/catalog'
-import { createDefaults, DEFAULT_WORDS, type Catalog } from '../src/state/defaults'
-import { parsePreset, sanitizeState, snap } from '../src/state/sanitize'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createDefaults, DEFAULT_SEED, formatFor, PHRASE_MAX, SEED_MAX } from '../src/state/defaults'
+import { cleanPhrase, loadState, sanitizeState, saveState, STORE_KEY } from '../src/state/storage'
 
-// parametri fissi: le prove non dipendono da quelli dei pezzi veri
-const scene = (id: SceneMeta['id']): SceneMeta => ({
-  id,
-  name: id,
-  duration: 8,
-  pixel: 16,
-  subject: 'forma',
-  params: [
-    { key: 'amount', label: 'quantità', type: 'range', min: 0, max: 1, step: 0.05, def: 0.5 },
-    { key: 'mode', label: 'modo', type: 'select', options: ['onde', 'righe'], def: 'onde' },
-    { key: 'flip', label: 'inverti', type: 'toggle', def: false },
-  ],
-})
-const catalog: Catalog = { ...CATALOG, scenes: (['moire', 'glifi', 'fasce', 'mosaico'] as const).map(scene) }
-const defaults = createDefaults(catalog)
-const withMoire = (moire: unknown) => sanitizeState({ scenes: { moire } }, catalog).scenes.moire
+const defaults = createDefaults('h')
 
 describe('sanitizeState', () => {
   it('returns defaults for junk', () => {
-    for (const junk of [null, undefined, 3, 'ciao', [], true, {}]) expect(sanitizeState(junk, catalog)).toEqual(defaults)
+    for (const junk of [null, undefined, 3, NaN, 'ciao', [], [1, 2], true, {}]) expect(sanitizeState(junk, 'h')).toEqual(defaults)
   })
 
   it('keeps a valid state untouched', () => {
-    const state = createDefaults(catalog)
-    state.scene = 'fasce'
-    state.format = 'v'
-    state.palette = 'neon'
-    state.fps = 60
-    state.words = 'uno\ndue'
-    state.scenes.fasce = { pixel: 32, duration: 30, speed: 4, seed: 99999, motion: 0.35, subject: 'file', shape: 'toro', p: { amount: 0.35, mode: 'righe', flip: true } }
-    expect(sanitizeState(JSON.parse(JSON.stringify(state)), catalog)).toEqual(state)
+    for (const state of [
+      { seed: 0, phrase: '', chaos: 0, format: 'v' },
+      { seed: SEED_MAX, phrase: 'forma e rumore', chaos: 1, format: 'h' },
+    ]) expect(sanitizeState(JSON.parse(JSON.stringify(state)), 'h')).toEqual(state)
   })
 
-  it('clamps numbers to the slider limits', () => {
-    expect(withMoire({ pixel: 1e9, duration: -5, speed: 40, seed: 1e12, motion: 9, p: { amount: 7 } })).toMatchObject({
-      pixel: 32,
-      duration: 2,
-      speed: 4,
-      seed: 99999,
-      motion: 1,
-      p: { amount: 1 },
-    })
-    expect(withMoire({ pixel: 0, duration: 999, speed: 0, seed: -1, motion: -3, p: { amount: -7 } })).toMatchObject({
-      pixel: 8,
-      duration: 30,
-      speed: 1,
-      seed: 0,
-      motion: 0,
-      p: { amount: 0 },
+  it('replaces only the broken fields', () => {
+    expect(sanitizeState({ seed: '12', phrase: 'resta', chaos: 0.7, format: 'quadrato' }, 'v')).toEqual({
+      seed: DEFAULT_SEED,
+      phrase: 'resta',
+      chaos: 0.7,
+      format: 'v',
     })
   })
 
-  it('rounds to the allowed steps', () => {
-    expect(withMoire({ pixel: 23, motion: 0.333, speed: 2.4 })).toMatchObject({ pixel: 24, motion: 0.35, speed: 2 })
+  it('rejects seeds that are not whole numbers in range', () => {
+    for (const seed of [NaN, Infinity, -1, 1.5, SEED_MAX + 1, 1e300, '7', null, [7], { valueOf: () => 7 }])
+      expect(sanitizeState({ seed }, 'h').seed).toBe(DEFAULT_SEED)
   })
 
-  it('rejects wrong types and non finite numbers', () => {
-    const junk = { pixel: '8', duration: null, speed: NaN, seed: Infinity, motion: '1', subject: 1, shape: ['toro'], p: { amount: '1', flip: 1, mode: 2 } }
-    expect(withMoire(junk)).toEqual(defaults.scenes.moire)
+  it('clamps chaos and rejects what is not a number', () => {
+    expect(sanitizeState({ chaos: 9 }, 'h').chaos).toBe(1)
+    expect(sanitizeState({ chaos: -9 }, 'h').chaos).toBe(0)
+    for (const chaos of [NaN, Infinity, '0.9', null, [], {}]) expect(sanitizeState({ chaos }, 'h').chaos).toBe(defaults.chaos)
   })
 
-  it('validates enums, including prototype keys', () => {
-    const s = sanitizeState(
-      {
-        scene: '__proto__',
-        format: 'toString',
-        palette: 'constructor',
-        fps: 120,
-        scenes: { moire: { subject: 'hasOwnProperty', shape: '__proto__', p: { mode: 'boh' } } },
-      },
-      catalog,
-    )
-    expect(s).toEqual(defaults)
+  it('rejects phrases that are not strings', () => {
+    for (const phrase of [null, 5, ['a'], { toString: () => 'a' }]) expect(sanitizeState({ phrase }, 'h').phrase).toBe('deriva')
   })
 
-  it('drops unknown keys, also from the old version', () => {
-    const s = sanitizeState(JSON.parse('{"evil":1,"__proto__":{"x":1},"scenes":{"moire":{"cell":8,"ramp":"classico","p":{"nope":2}}}}'), catalog)
-    expect(s).toEqual(defaults)
-    expect(Object.keys(s)).toEqual(Object.keys(defaults))
-    expect(Object.keys(s.scenes.moire)).toEqual(Object.keys(defaults.scenes.moire))
-  })
-
-  it('limits and cleans words', () => {
-    expect(sanitizeState({ words: 'a\r\nb\u0000c' }, catalog).words).toBe('a\nbc')
-    expect(sanitizeState({ words: 'x'.repeat(10_000) }, catalog).words).toHaveLength(2000)
-    expect(sanitizeState({ words: '' }, catalog).words).toBe('')
-    expect(sanitizeState({ words: ['a'] }, catalog).words).toBe(DEFAULT_WORDS)
-  })
-
-  it('works with the real scenes', () => {
-    const real = createDefaults(CATALOG)
-    expect(sanitizeState(JSON.parse(JSON.stringify(real)), CATALOG)).toEqual(real)
+  it('ignores inherited and extra keys', () => {
+    const evil = JSON.parse('{"__proto__":{"phrase":"male","chaos":1,"polluted":true},"constructor":{"prototype":{"polluted":true}},"extra":1}')
+    const state = sanitizeState(evil, 'h')
+    expect(state).toEqual(defaults)
+    expect(Object.keys(state).sort()).toEqual(['chaos', 'format', 'phrase', 'seed'])
+    expect(Object.getPrototypeOf(state)).toBe(Object.prototype)
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    expect(sanitizeState(Object.create({ phrase: 'ereditata' }), 'h').phrase).toBe('deriva')
   })
 })
 
-describe('parsePreset', () => {
-  it('rejects files that are not presets', () => {
-    for (const text of ['', 'no', '{', '[]', '3', 'null', '{"a":1}', '{"scenes":[]}', '{"scenes":{"x":{}}}', '{"scenes":{"signal":{}}}']) {
-      expect(parsePreset(text, catalog)).toBeNull()
+describe('cleanPhrase', () => {
+  it('keeps one line of plain text', () => {
+    expect(cleanPhrase('uno\ndue\r\n\ttre\u0000')).toBe('uno due tre ')
+    expect(cleanPhrase('così è, perché no?')).toBe('così è, perché no?')
+  })
+
+  it('cuts huge strings without breaking a character', () => {
+    expect(cleanPhrase('a'.repeat(1e6))).toHaveLength(PHRASE_MAX)
+    const cut = cleanPhrase('a'.repeat(PHRASE_MAX - 1) + '😀')
+    expect(cut).toBe('a'.repeat(PHRASE_MAX - 1))
+    expect(cleanPhrase('a😀b\udc00')).toBe('a😀b')
+  })
+})
+
+describe('storage', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const stub = (initial: Record<string, string> = {}) => {
+    const data = new Map(Object.entries(initial))
+    vi.stubGlobal('localStorage', { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) })
+  }
+
+  it('gives back what it saved', () => {
+    stub()
+    const state = { seed: 42, phrase: 'eco', chaos: 0.25, format: 'v' } as const
+    saveState(state)
+    expect(loadState('h')).toEqual(state)
+  })
+
+  it('survives broken json and a denied storage', () => {
+    stub({ [STORE_KEY]: '{"seed":' })
+    expect(loadState('h')).toEqual(defaults)
+    const denied = () => {
+      throw new Error('negato')
     }
-  })
-
-  it('accepts and sanitizes a preset', () => {
-    expect(parsePreset('{"scene":"glifi","scenes":{"glifi":{"duration":500}}}', catalog)?.scenes.glifi.duration).toBe(30)
+    vi.stubGlobal('localStorage', { getItem: denied, setItem: denied })
+    expect(loadState('v')).toEqual(createDefaults('v'))
+    expect(() => saveState(defaults)).not.toThrow()
   })
 })
 
-describe('snap', () => {
-  it('stays inside the range when the step does not divide it', () => {
-    expect(snap(10, 0, 10, 3)).toBe(9)
-    expect(snap(99, 1, 10, 4)).toBe(9)
-  })
+it('picks the format from the window shape', () => {
+  expect(formatFor(1440, 900)).toBe('h')
+  expect(formatFor(390, 844)).toBe('v')
+  expect(formatFor(800, 800)).toBe('v')
 })

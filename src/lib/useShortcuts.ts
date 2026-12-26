@@ -1,33 +1,55 @@
-import { useEffect, useEffectEvent } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 
 export interface Shortcuts {
-  toggle: () => void
-  vary: () => void
-  png: () => void
-  pick: (index: number) => void
+  generate: () => void
+  record: () => void
+  pause: () => void
 }
 
-const TYPING = 'textarea, input:not([type="range"]), select, [contenteditable], [role="combobox"], [role="listbox"], [role="dialog"]'
-// elementi a cui la barra spaziatrice serve già
-const PRESSABLE = 'button, a, input, [role="slider"], [role="switch"], [role="radio"]'
+const TYPING = 'input, textarea, [contenteditable]'
 
-export function useShortcuts(actions: Shortcuts, enabled: boolean): void {
-  const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (!enabled || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
+/** g genera, r registra, spazio mette in pausa. ritorna vero finché g è premuto */
+export function useShortcuts(actions: Shortcuts): boolean {
+  const [held, setHeld] = useState(false)
+
+  const onDown = useEffectEvent((e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return
     const target = e.target instanceof Element ? e.target : null
     if (target?.closest(TYPING)) return
-    const key = e.key.toLowerCase()
     if (e.code === 'Space') {
-      if (target?.closest(PRESSABLE)) return
+      // un pulsante raggiunto con tab si preme con la barra, come ovunque
+      if (target?.closest('button')) return
       e.preventDefault()
-      actions.toggle()
-    } else if (key === 'r') actions.vary()
-    else if (key === 's') actions.png()
-    else if (/^[1-4]$/.test(key)) actions.pick(Number(key) - 1)
+      if (!e.repeat) actions.pause()
+      return
+    }
+    if (e.repeat) return
+    const key = e.key.toLowerCase()
+    if (key === 'g') {
+      setHeld(true)
+      actions.generate()
+    } else if (key === 'r') actions.record()
   })
 
   useEffect(() => {
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
+    const onUp = (e: KeyboardEvent) => e.key.toLowerCase() === 'g' && setHeld(false)
+    const onBlur = () => setHeld(false)
+    // dopo un clic il pulsante non trattiene il fuoco: la barra torna a essere la pausa
+    const onClick = (e: MouseEvent) => {
+      const button = e.detail > 0 && e.target instanceof Element && e.target.closest('button')
+      if (button) button.blur()
+    }
+    addEventListener('keydown', onDown)
+    addEventListener('keyup', onUp)
+    addEventListener('blur', onBlur)
+    addEventListener('click', onClick)
+    return () => {
+      removeEventListener('keydown', onDown)
+      removeEventListener('keyup', onUp)
+      removeEventListener('blur', onBlur)
+      removeEventListener('click', onClick)
+    }
   }, [])
+
+  return held
 }

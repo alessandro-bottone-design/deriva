@@ -1,24 +1,15 @@
-import { cva, type VariantProps } from 'class-variance-authority'
 import type * as React from 'react'
-import { cn } from '@/lib/utils'
 
-const buttonVariants = cva(
-  'inline-flex shrink-0 items-center justify-center gap-1 border whitespace-nowrap select-none disabled:pointer-events-none disabled:opacity-40',
-  {
-    variants: {
-      variant: {
-        default: 'border-fg bg-fg font-bold text-bg hover:border-muted hover:bg-muted',
-        outline: 'border-line bg-bg text-fg hover:border-fg',
-        ghost: 'border-transparent text-muted hover:text-fg',
-      },
-      size: { default: 'h-5 px-2', icon: 'size-5' },
-    },
-    defaultVariants: { variant: 'outline', size: 'default' },
-  },
-)
+const LOOKS = {
+  /** il gesto principale: una lastra piena */
+  solid:
+    'bg-fg font-bold text-bg hover:bg-peak active:bg-bg active:text-fg data-held:bg-bg data-held:text-fg focus-visible:-outline-offset-8 focus-visible:outline-current',
+  /** una cella che si preme */
+  cell: 'bg-surface text-fg hover:bg-line active:bg-fg active:text-bg aria-disabled:pointer-events-none aria-disabled:text-muted',
+}
 
-function Button({ className, variant, size, ...props }: React.ComponentProps<'button'> & VariantProps<typeof buttonVariants>) {
-  return <button type="button" className={cn(buttonVariants({ variant, size }), className)} {...props} />
+function Button({ look = 'cell', className = '', ...props }: React.ComponentProps<'button'> & { look?: keyof typeof LOOKS }) {
+  return <button type="button" className={`relative select-none ${LOOKS[look]} ${className}`} {...props} />
 }
 
 export { Button }

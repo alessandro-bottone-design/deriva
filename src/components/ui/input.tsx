@@ -1,8 +1,12 @@
 import type * as React from 'react'
-import { cn } from '@/lib/utils'
 
-function Input({ className, ...props }: React.ComponentProps<'input'>) {
-  return <input className={cn('h-5 w-full min-w-0 border border-line bg-bg px-2 hover:border-edge', className)} {...props} />
+function Input({ className = '', ...props }: React.ComponentProps<'input'>) {
+  return (
+    <input
+      className={`h-6 w-full min-w-0 bg-surface px-3 text-ellipsis placeholder:text-muted hover:bg-line narrow:text-touch pointer-coarse:text-touch ${className}`}
+      {...props}
+    />
+  )
 }
 
 export { Input }

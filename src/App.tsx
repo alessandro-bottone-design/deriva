@@ -1,246 +1,145 @@
-import { MotionConfig } from 'motion/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Help } from './components/Help'
-import { Export, type Progress } from './components/panels/Export'
-import { Color } from './components/panels/Color'
-import { MotionPanel } from './components/panels/Motion'
-import { Params } from './components/panels/Params'
-import { Pieces } from './components/panels/Pieces'
-import { Presets } from './components/panels/Presets'
-import { Subject } from './components/panels/Subject'
+import { useEffect, useRef, useState } from 'react'
+import { Rec } from './components/Rec'
 import { Stage } from './components/Stage'
-import { Transport } from './components/Transport'
+import { Button } from './components/ui/button'
+import { Input } from './components/ui/input'
+import { Slider } from './components/ui/slider'
 import { Segmented } from './components/ui/toggle-group'
 import { FORMATS } from './engine/formats'
-import type { ExportJob, FormatId, PngScale, ProjectState, SceneConfig, SceneId, SourceInfo } from './engine/types'
-import { download } from './export/download'
+import { nextSeed } from './engine/recipe'
+import type { FormatId, ProjectState } from './engine/types'
+import { canRecord } from './export/recorder'
 import { useShortcuts } from './lib/useShortcuts'
-import { useStudio } from './lib/useStudio'
-import { SCENES } from './scenes'
-import { CATALOG } from './state/catalog'
-import { sceneDefaults } from './state/defaults'
-import { parsePreset, sanitizeWords } from './state/sanitize'
-import { loadState, saveState } from './state/storage'
+import { errorText, useStudio } from './lib/useStudio'
+import { formatFor, PHRASE_MAX } from './state/defaults'
+import { cleanPhrase, loadState, saveState } from './state/storage'
 
-const FORMAT_IDS = Object.keys(FORMATS) as FormatId[]
-const message = (err: unknown) => (err instanceof Error ? err.message : String(err))
+const FORMAT_OPTIONS = (Object.keys(FORMATS) as FormatId[]).map((id) => ({ value: id, label: FORMATS[id].label }))
 
 export default function App() {
-  const [state, setState] = useState<ProjectState>(() => loadState(CATALOG))
-  const [status, setStatus] = useState('')
-  const [playing, setPlaying] = useState(true)
-  const [source, setSource] = useState<SourceInfo | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [dropping, setDropping] = useState(false)
-  const [progress, setProgress] = useState<Progress | null>(null)
-  const [scale, setScale] = useState<PngScale>(1)
-  const abort = useRef<AbortController | null>(null)
+  const [state, setState] = useState<ProjectState>(() => loadState(formatFor(innerWidth, innerHeight)))
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
+  const [supported] = useState(canRecord)
   const host = useRef<HTMLDivElement>(null)
 
-  const studio = useStudio(host, state, setStatus)
-  const exporting = progress !== null
-  const scene = SCENES.find((s) => s.id === state.scene) ?? SCENES[0]
-  const config = state.scenes[scene.id]
-  const format = FORMATS[state.format]
+  const { studio, status } = useStudio(host, state, (message) => {
+    setSaved(false)
+    setError(message)
+  })
+  const saving = status?.saving ?? false
+  const busy = saving || Boolean(status?.recording)
+  const paused = status?.paused ?? false
 
   useEffect(() => saveState(state), [state])
 
-  // chi chiede meno movimento parte in pausa
+  // il video è pronto quando il salvataggio finisce, anche se lo stop è arrivato da solo
+  const [wasSaving, setWasSaving] = useState(false)
+  if (saving !== wasSaving) {
+    setWasSaving(saving)
+    setSaved(!saving && !error)
+  }
   useEffect(() => {
-    if (studio && matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      studio.pause()
-      setPlaying(false)
-    }
-  }, [studio])
+    if (!saved) return
+    const timer = setTimeout(() => setSaved(false), 6000)
+    return () => clearTimeout(timer)
+  }, [saved])
+
+  // chiudere ora butterebbe via il video
+  useEffect(() => {
+    if (!busy) return
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
+    addEventListener('beforeunload', ask)
+    return () => removeEventListener('beforeunload', ask)
+  }, [busy])
 
   const patch = (next: Partial<ProjectState>) => setState((s) => ({ ...s, ...next }))
-  const configure = (change: (c: SceneConfig) => SceneConfig) =>
-    setState((s) => ({ ...s, scenes: { ...s.scenes, [s.scene]: change(s.scenes[s.scene]) } }))
-  const pick = (id: SceneId) => patch({ scene: id })
-  const vary = () => configure((c) => ({ ...c, seed: Math.floor(Math.random() * 100000) }))
 
-  const toggle = () => {
-    if (!studio) return
-    if (playing) studio.pause()
-    else studio.play()
-    setPlaying(!playing)
+  const generate = () => {
+    // senza motore il motivo resta scritto
+    if (studio) setError('')
+    setState((s) => ({ ...s, seed: nextSeed(s.seed) }))
   }
 
-  const png = () => {
-    studio?.savePng(scale).then(
-      () => setStatus(`png ${scale}x salvato`),
-      (err) => setStatus(`errore: ${message(err)}`),
-    )
+  const pause = () => {
+    setSaved(false)
+    studio?.setPaused(!paused)
   }
 
-  const openFile = useCallback(
-    async (file: File) => {
-      if (!studio || abort.current) return
-      setLoading(true)
-      setStatus('carico…')
-      try {
-        setSource(await studio.loadFile(file))
-        // il file diventa il soggetto del pezzo aperto
-        setState((s) => ({ ...s, scenes: { ...s.scenes, [s.scene]: { ...s.scenes[s.scene], subject: 'file' } } }))
-        setStatus('file caricato')
-      } catch (err) {
-        setStatus(`errore: ${message(err)}`)
-      }
-      setLoading(false)
-    },
-    [studio],
-  )
-
-  const clearFile = () => {
-    studio?.clearFile()
-    setSource(null)
-    setStatus('file tolto')
+  const record = () => {
+    if (!studio || !supported || saving) return
+    setError('')
+    setSaved(false)
+    const recording = Boolean(status?.recording)
+    // un visual fermo non si registra
+    if (paused && !recording) studio.setPaused(false)
+    const work = recording ? studio.stopRecording() : studio.startRecording()
+    work.catch((err) => setError(errorText(err)))
   }
 
-  // trascinamento di un file su tutta la pagina
-  useEffect(() => {
-    const isFile = (e: DragEvent) => e.dataTransfer?.types.includes('Files')
-    const over = (e: DragEvent) => {
-      if (!isFile(e)) return
-      e.preventDefault()
-      setDropping(true)
-    }
-    const leave = (e: DragEvent) => !e.relatedTarget && setDropping(false)
-    const drop = (e: DragEvent) => {
-      if (!isFile(e)) return
-      e.preventDefault()
-      setDropping(false)
-      const file = e.dataTransfer?.files[0]
-      if (file) void openFile(file)
-    }
-    addEventListener('dragover', over)
-    addEventListener('dragleave', leave)
-    addEventListener('drop', drop)
-    return () => {
-      removeEventListener('dragover', over)
-      removeEventListener('dragleave', leave)
-      removeEventListener('drop', drop)
-    }
-  }, [openFile])
-
-  /** un export lungo (video o serie): barra di avanzamento e "annulla" */
-  const run = async (
-    label: string,
-    done: string,
-    cancelled: string,
-    work: (opts: { signal: AbortSignal; onProgress: (ratio: number, file: string) => void }) => Promise<'done' | 'cancelled'>,
-  ) => {
-    if (!studio || abort.current) return
-    const controller = new AbortController()
-    abort.current = controller
-    setProgress({ ratio: 0, file: '' })
-    setStatus(label)
-    try {
-      // work parte subito, dentro il clic: può aprire la scelta della cartella
-      const result = await work({ signal: controller.signal, onProgress: (ratio, file) => setProgress({ ratio, file }) })
-      setStatus(result === 'done' ? done : cancelled)
-    } catch (err) {
-      const aborted = err instanceof DOMException && err.name === 'AbortError'
-      setStatus(aborted ? cancelled : `errore: ${message(err)}`)
-    }
-    abort.current = null
-    setProgress(null)
-  }
-
-  const exportJobs = (jobs: ExportJob[]) => run('esporto…', 'export finito', 'export annullato', (opts) => studio!.exportMp4(jobs, opts))
-  const saveSeries = () => run('salvo la serie…', 'serie salvata', 'serie annullata', (opts) => studio!.saveSeries(scale, opts))
-
-  const savePreset = () => {
-    download(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }), `preset-${state.scene}.json`)
-    setStatus('preset salvato')
-  }
-
-  const loadPreset = async (file: File) => {
-    const next = file.size <= 1_000_000 ? parsePreset(await file.text().catch(() => ''), CATALOG) : null
-    if (next) setState(next)
-    setStatus(next ? 'preset caricato' : 'errore: preset non valido')
-  }
-
-  useShortcuts({ toggle, vary, png, pick: (i) => SCENES[i] && pick(SCENES[i].id) }, !exporting)
+  const held = useShortcuts({ generate, record, pause })
 
   return (
-    // chi chiede meno movimento non vede le transizioni di pannelli e finestra
-    <MotionConfig reducedMotion="user">
-      <div className="flex min-h-dvh flex-col lg:grid lg:h-dvh lg:grid-cols-[264px_minmax(0,1fr)_320px] lg:grid-rows-[56px_auto_minmax(0,1fr)]">
-        <header className="col-span-3 flex h-7 shrink-0 items-center gap-3 border-b border-line px-2 lg:px-3">
-          <h1 className="text-sm whitespace-nowrap">ascii motion</h1>
-          <p role="status" className="min-w-0 flex-1 truncate text-muted">
-            {status || (studio ? 'pronto' : 'avvio…')}
-          </p>
-          <Help />
-        </header>
+    <div className="flex min-h-dvh flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] wide:h-dvh wide:flex-row-reverse">
+      <Stage host={host} format={state.format} system={status?.system} />
 
-        <main className="flex min-w-0 flex-col border-line max-lg:border-b lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:min-h-0">
-          <div inert={exporting} className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-2 inert:opacity-40">
-            <Segmented
-              label="formato"
-              className="w-full sm:w-auto"
-              value={state.format}
-              options={FORMAT_IDS.map((id) => ({ value: id, label: FORMATS[id].label }))}
-              onChange={(next) => patch({ format: next })}
-            />
-            <p className="text-muted tabular-nums">
-              {format.w} × {format.h} px · {state.fps} fps
-            </p>
+      <aside aria-label="controlli" className="flex shrink-0 flex-col divide-y divide-line border-line pb-[env(safe-area-inset-bottom)] narrow:border-t wide:w-28 wide:overflow-y-auto">
+        <h1 className="h-6 shrink-0 px-3 py-2 font-bold">deriva</h1>
+        <Input
+          className="shrink-0"
+          aria-label="frase"
+          aria-description="nel visual entra una parola alla volta. vuoto: solo forme astratte"
+          placeholder="una frase, o niente"
+          value={state.phrase}
+          maxLength={PHRASE_MAX}
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="done"
+          onChange={(e) => patch({ phrase: cleanPhrase(e.target.value) })}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' || (e.key === 'Enter' && !e.nativeEvent.isComposing)) e.currentTarget.blur()
+          }}
+        />
+        <Slider
+          className="shrink-0"
+          label="caos"
+          valueText={`${Math.round(state.chaos * 100)}%`}
+          min={0}
+          max={1}
+          step={0.01}
+          value={[state.chaos]}
+          onValueChange={([chaos]) => patch({ chaos })}
+        />
+        <Segmented label="formato" value={state.format} options={FORMAT_OPTIONS} disabled={busy} onChange={(format) => patch({ format })} />
+        <div className="grid shrink-0 grid-cols-[2fr_1fr] divide-line narrow:divide-x wide:contents">
+          <Button look="solid" aria-keyshortcuts="g" data-held={held || undefined} onClick={generate} className="flex h-12 items-end p-3 text-huge -indent-[2px] wide:h-28 wide:min-h-12 wide:shrink">
+            genera
+          </Button>
+          <Rec status={status} disabled={!studio || !supported} onPress={record} />
+        </div>
+        <div className="flex min-h-6 flex-row-reverse items-center justify-between gap-2 px-3 wide:flex-1 wide:flex-col wide:items-stretch wide:gap-0 wide:py-2">
+          <div id="stato" role="status" className="min-w-0 text-muted narrow:[&>p]:py-1 wide:not-empty:mb-2">
+            {error && <p className="wrap-anywhere text-fg">{error}</p>}
+            {paused ? (
+              <button type="button" onClick={pause} className="text-left hover:text-fg pointer-coarse:min-h-6">
+                in pausa, <br className="narrow:hidden" />
+                <span className="pointer-coarse:hidden">spazio riprende</span>
+                <span className="not-pointer-coarse:hidden">tocca per riprendere</span>
+              </button>
+            ) : error ? null : saved ? (
+              <p>video salvato</p>
+            ) : supported ? null : (
+              <p>per il rec serve chrome o edge</p>
+            )}
           </div>
-          <Stage
-            host={host}
-            format={state.format}
-            label={`anteprima del pezzo ${scene.name}`}
-            dropping={dropping}
-            message={studio ? null : 'preparo l’anteprima…'}
-          />
-          <Transport studio={studio} duration={config.duration} playing={playing} disabled={!studio || exporting} onToggle={toggle} onPlaying={setPlaying} />
-        </main>
-
-        <nav aria-label="pezzi" inert={exporting} className="border-line max-lg:border-b lg:col-start-1 lg:row-start-2 lg:border-r lg:border-b">
-          <Pieces scenes={SCENES} state={state} onPick={pick} />
-        </nav>
-
-        <div inert={exporting} className="border-line inert:opacity-40 lg:col-start-3 lg:row-span-2 lg:row-start-2 lg:min-h-0 lg:overflow-y-auto lg:border-l">
-          <Color value={state.palette} onChange={(palette) => patch({ palette })} />
-          <Subject
-            config={config}
-            words={state.words}
-            source={source}
-            loading={loading}
-            onChange={(next) => configure((c) => ({ ...c, ...next }))}
-            onWords={(words) => patch({ words: sanitizeWords(words) })}
-            onFile={openFile}
-            onClear={clearFile}
-          />
-          <Params
-            scene={scene}
-            config={config}
-            onChange={(key, value) => configure((c) => ({ ...c, p: { ...c.p, [key]: value } }))}
-            onReset={() => configure(() => sceneDefaults(scene))}
-          />
-          <MotionPanel config={config} onChange={(next) => configure((c) => ({ ...c, ...next }))} onVary={vary} />
+          <p className="shrink-0 text-muted">
+            <span className="sr-only">sistema: </span>
+            {status?.system}
+          </p>
         </div>
-
-        <div className="border-line max-lg:border-t lg:col-start-1 lg:row-start-3 lg:min-h-0 lg:overflow-y-auto lg:border-r">
-          <Export
-            fps={state.fps}
-            progress={progress}
-            videos={SCENES.length * FORMAT_IDS.length}
-            scale={scale}
-            disabled={!studio}
-            onFps={(fps) => patch({ fps })}
-            onScale={setScale}
-            onSeries={saveSeries}
-            onMp4={() => exportJobs([{ scene: state.scene, format: state.format }])}
-            onAll={() => exportJobs(SCENES.flatMap((s) => FORMAT_IDS.map((f) => ({ scene: s.id, format: f }))))}
-            onPng={png}
-            onCancel={() => abort.current?.abort()}
-          />
-          <Presets disabled={exporting} onSave={savePreset} onLoad={loadPreset} />
-        </div>
-      </div>
-    </MotionConfig>
+      </aside>
+    </div>
   )
 }

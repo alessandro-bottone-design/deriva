@@ -5,7 +5,7 @@ PORT=8137
 URL="http://localhost:$PORT"
 
 # se il tool è già acceso basta aprirlo
-if curl -s --max-time 2 "$URL" | grep -q '<title>ascii motion</title>'; then
+if curl -s --max-time 2 "$URL" | grep -q '<title>deriva</title>'; then
   open "$URL"
   exit 0
 fi
