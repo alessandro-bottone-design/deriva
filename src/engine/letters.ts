@@ -99,7 +99,7 @@ float line(vec2 q) {
   float b = l_row(l_lineTo, c);
   if (l_state.x < 1.) b = l_blend(l_row(l_lineFrom, c), b, l_when(vec2(c.x * 2. - 1., c.y * .4 - .2)), .12);
   float out_ = length((q - c) * vec2(l_ratio, 1.));
-  return out_ > 0. ? min(b, 0.) - out_ : b;
+  return out_ > 1e-5 ? min(b, 0.) - out_ : b;
 }
 /** larghezza / altezza del riquadro di line() */
 float lineAspect() { return l_ratio; }
