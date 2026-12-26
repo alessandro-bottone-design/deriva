@@ -37,7 +37,7 @@ describe('sanitizeState', () => {
   })
 
   it('rejects phrases that are not strings', () => {
-    for (const phrase of [null, 5, ['a'], { toString: () => 'a' }]) expect(sanitizeState({ phrase }, 'h').phrase).toBe('deriva')
+    for (const phrase of [null, 5, ['a'], { toString: () => 'a' }]) expect(sanitizeState({ phrase }, 'h').phrase).toBe(createDefaults('h').phrase)
   })
 
   it('ignores inherited and extra keys', () => {
@@ -47,7 +47,7 @@ describe('sanitizeState', () => {
     expect(Object.keys(state).sort()).toEqual(['chaos', 'format', 'phrase', 'seed'])
     expect(Object.getPrototypeOf(state)).toBe(Object.prototype)
     expect(({} as Record<string, unknown>).polluted).toBeUndefined()
-    expect(sanitizeState(Object.create({ phrase: 'ereditata' }), 'h').phrase).toBe('deriva')
+    expect(sanitizeState(Object.create({ phrase: 'ereditata' }), 'h').phrase).toBe(createDefaults('h').phrase)
   })
 })
 

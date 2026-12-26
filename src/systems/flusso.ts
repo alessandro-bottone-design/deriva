@@ -20,8 +20,9 @@ uniform vec4 u_river; // centro, mezza larghezza, riva, quota di tratti fuori da
 uniform vec4 u_zone[2]; // faglie: rettangoli centrati
 uniform vec2 u_shift[2]; // cosa cambia dentro: finezza, rovescio
 uniform ivec2 u_wrap; // ogni quanto si ripetono corsie e tratti
-uniform int u_letter; // 0 sassi pieni, 1 sassi vuoti, 2 il contrario dell'acqua attorno, 3 canali
+uniform int u_letter; // 0 sassi pieni, 1 sassi vuoti, 2 canali
 uniform float u_ribbon; // quota di nastri fuori dai canali
+uniform float u_fray; // quanto il caos accorcia i singoli fili
 uniform float u_spark; // quota di corsie accese
 out vec4 color;
 
@@ -36,6 +37,8 @@ void main() {
   float crest = max(0., 1. - pow((reach - u_front.z) * size / .2, 2.));
   p += u_front.xy * size * crest * crest * .085;
   p += dragged(p);
+  // con il caos l'acqua muove anche i sassi
+  p += u_chaos * u_chaos * .022 * sin(p.yx * vec2(6.5, 5.) + 2. * u_sway.xz);
   vec4 m = current(p);
   vec2 w = m.xy;
   float d = scene(p / (u_size * px) + .5);
@@ -79,23 +82,27 @@ void main() {
 
   // quanto del tratto è pieno: nel fiume quasi tutto, fuori poco
   float full = clamp((mix(u_river.w, 1., dens) * 1.3 - b.z) / .3, 0., 1.) * (c.y < u_dash.z ? .55 + .35 * c.x : 1.);
+  // con il caos ogni filo si accorcia per conto suo e il fascio si sfrangia
+  if (split > .5) full *= 1. - u_fray * u_chaos * own;
   float gap = 1. - full;
   float slope = (b.y - .5) * u_dash.w * (sub - .5) + (own - .5) * u_chaos * min(gap * 2., .5);
   float ends = gap > 0. ? min(g - gap * .5 - slope, 1. - gap * .5 + slope - g) / (n * m.w * px) : 1e3;
 
   // tratteggio e grani: tagli più fitti che viaggiano con il filo
-  bool dashed = c.z < u_dash.x, beads = c.z > 1. - u_dash.y;
-  if ((dashed || beads) && split > .5) {
+  // i tagli si aprono poco alla volta con il caos: a zero i fili sono interi
+  bool dashed = c.z < .6;
+  float open = clamp((dashed ? u_dash.x * 3. * u_chaos - c.z : u_dash.y * 3. * u_chaos - 1. + c.z) / .12, 0., 1.);
+  if (open > 0. && split > .5) {
     float beat = dashed ? 3. + floor(h.x * 6.) : max(4., floor(K * S / n * .5));
     beat = max(1., floor(beat * exp2(-max(0., ceil(log2(beat * n * m.w * u_fine * 1.6))))));
     float x = fract(g * beat + (dashed ? own : mod(floor(lane), 2.) * .5));
-    ends = min(ends, ((dashed ? .36 : .25) - abs(x - .5)) / (beat * n * m.w * px));
+    ends = min(ends, (mix(.5, dashed ? .36 : .25, open) - abs(x - .5)) / (beat * n * m.w * px));
   }
   float ink = full > 0. ? clamp(min(side, ends) + .5, 0., 1.) : 0.;
 
   // il sasso ha una tinta sola; l'acqua ferma lì accanto ha l'altra, così il contorno si legge sempre
-  float dark = u_letter == 0 ? 1. : u_letter == 1 ? 0. : 1. - clamp((dens - .3) / max(fwidth(dens), 1e-4) + .5, 0., 1.);
-  if (u_lanes * m.z < .3) ink = u_letter == 3 ? 1. : 1. - dark;
+  float dark = u_letter == 0 ? 1. : 0.;
+  if (u_lanes * m.z < .3) ink = 1. - dark;
   // con corsie enormi si accende solo una parte del fascio
   float spark = e.y < u_spark && split > .5 && sub < u_lanes / 14. ? 1. : 0.;
 
@@ -107,11 +114,14 @@ void main() {
     spark = pupil > 0. ? u_eyes[i].w - 1. : spark;
   }
 
-  if (u_letter < 3) {
-    // attorno alle lettere resta una pelle vuota
-    ink *= edge(-d - mix(.003, .007, dark), px);
-    ink = max(ink, dark * edge(d, px));
+  if (u_letter == 0) {
+    // attorno al sasso pieno resta una pelle vuota
+    ink = max(ink * edge(-d - .007, px), edge(d, px));
     if (d > -.003) spark = 0.;
+  } else if (u_letter == 1) {
+    // attorno a quello vuoto c'è sempre un filo: si legge anche dove l'acqua manca
+    ink = max(ink, edge(d + .006, px)) * edge(-d, px);
+    if (d > -.006) spark = 0.;
   } else {
     // fuori dai canali solo pochi nastri enormi
     float big = across * max(1., floor(u_lanes * .3));
@@ -143,6 +153,7 @@ interface Plan {
   wrap: number[]
   letter: number
   ribbon: number
+  fray: number
   spark: number
   bend: number
   /** vortici: centro, raggio, colore dell'occhio (1 inchiostro, 2 accento) */
@@ -179,6 +190,7 @@ export const flusso: SystemDef = {
       wrap: [64, 4],
       letter: 0,
       ribbon: 0,
+      fray: 0.75,
       spark: 0.02,
       bend: 1,
       eyes: [],
@@ -195,6 +207,7 @@ export const flusso: SystemDef = {
       plan.thick = [0.5, 0.66, 0.72, 0.72]
       plan.wide = [0.7, 0.88, 0.88, 0.94]
       plan.fine *= 1.4
+      plan.fray = 0.3
       plan.dash = [0.1, 0.06, 0.04, 0.6]
     }
 
@@ -241,7 +254,7 @@ export const flusso: SystemDef = {
       // canali: i fili corrono solo dentro le lettere
       () => {
         plan.rock = 3
-        plan.letter = 3
+        plan.letter = 2
         plan.lanes = sized(16, 9)
         plan.split = [2, 2, 3, 3]
         plan.thick = [0.4, 0.5, 0.6, 0.6]
@@ -265,7 +278,7 @@ export const flusso: SystemDef = {
       // pioggia: dritta, sfrangiata, da fitta a rada
       () => {
         plan.angle = pick([0, 1, 2, 3]) * quarter
-        plan.bend = 0.2
+        plan.bend = 0.35
         plan.rock = -1.5
         plan.lanes = sized(16, 7)
         plan.split = [1, 2, 3, 3]
@@ -333,7 +346,7 @@ export const flusso: SystemDef = {
         const angle = plan.angle + veer + 0.1 * plan.bend * Math.sin(slow[0])
         shape.u_push = [Math.cos(angle) * plan.push, Math.sin(angle) * plan.push]
         shape.u_sway = sway
-        shape.u_bend = plan.bend * (0.006 + 0.085 * f.chaos)
+        shape.u_bend = plan.bend * (0.004 + 0.125 * f.chaos)
         plan.eyes.forEach(([x, y, size, color], i) =>
           eyes.set([x + 0.1 * w * Math.sin(slow[1] + i * 2), y + 0.1 * h * Math.sin(slow[2] + i * 2), size * (1 + 0.15 * Math.sin(slow[3] * 3 + i)), color], i * 4),
         )
@@ -369,6 +382,7 @@ export const flusso: SystemDef = {
           u_wrap: plan.wrap,
           u_letter: plan.letter,
           u_ribbon: plan.ribbon,
+          u_fray: plan.fray,
           u_spark: plan.spark,
         })
       },

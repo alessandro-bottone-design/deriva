@@ -171,7 +171,9 @@ out vec4 o;
 void main() {
   ivec2 i = ivec2(gl_FragCoord.xy);
   vec2 now = texelFetch(u_now, i, 0).rg;
-  o = vec4(now + (now - texelFetch(u_before, i, 0).rg) * u_leap, 0., 1.);
+  now += (now - texelFetch(u_before, i, 0).rg) * u_leap;
+  // se mai il conto scappasse, quella cella riparte da zero invece di sporcare tutto per sempre
+  o = vec4(mix(vec2(0.), now, lessThan(abs(now), vec2(64.))), 0., 1.);
 }`
 
 // la scia del dito: di quanto è stata trascinata l'immagine in ogni punto. guarisce piano

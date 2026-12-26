@@ -11,7 +11,7 @@ export const formatFor = (width: number, height: number): FormatId => (width > h
 
 export const createDefaults = (format: FormatId): ProjectState => ({
   seed: DEFAULT_SEED,
-  phrase: 'deriva',
+  phrase: 'tutto scorre',
   chaos: 0.4,
   format,
 })
