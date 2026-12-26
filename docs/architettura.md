@@ -1,107 +1,69 @@
 # Architettura
 
-React disegna l'interfaccia. Un motore separato disegna l'animazione su un canvas. I pezzi scrivono numeri da 0 a 3 in un'immagine a bassa risoluzione e non sanno niente di canvas, colori o React.
+L'interfaccia è in React e Tailwind. Tutto ciò che si muove è WebGL2 scritto a mano, senza librerie grafiche. Non c'è un server.
 
 ## Cartelle
 
-```
-src/
-  main.tsx            avvio di React e caricamento del font
-  App.tsx             stato del progetto e collegamento tra i pannelli
-  index.css           colori, spaziature, caratteri (tema Tailwind)
-  components/         interfaccia
-    Stage.tsx         riquadro dell'anteprima
-    Transport.tsx     play, righello, tempo
-    Help.tsx          finestra "aiuto"
-    panels/           sezioni laterali (pezzi, palette, soggetto, parametri, movimento, export, preset)
-    ui/               pulsante, cursore, menu, interruttore, finestra
-  engine/             motore
-    types.ts          contratto tra motore e interfaccia
-    studio.ts         ciclo di disegno, export, file caricati
-    compose.ts        chiama il pezzo al tempo giusto
-    raster.ts         immagine a indici di colore e ingrandimento sul canvas
-    palette.ts        le sei palette
-    formats.ts        formati e misure del pixel
-    textmask.ts       trasforma le parole in celle piene o vuote
-    words.ts          pulisce le parole
-    noise.ts          caso e rumore ripetibili
-    fonts.ts, lru.ts  caricamento del font, piccola cache
-  scenes/             i quattro pezzi
-    moire.ts          moiré (con mf-patterns.ts e mf-util.ts)
-    fasce.ts          fasce
-    glifi.ts          glifi (con gm-glyphs.ts, le tessere 8 x 8)
-    mosaico.ts        mosaico (con gm-ornaments.ts)
-    gm-bits.ts        disegno delle tessere
-    gm-field.ts       campo di rumore quando il soggetto è "nessuno"
-    index.ts          elenco di pezzi, forme e soggetti
-    types.ts          che cosa riceve un pezzo
-  subject/            il soggetto comune: forme, modelli 3D, parole
-  sources/            file dell'utente: immagini, video, modelli 3D
-  export/             creazione dell'MP4 e download
-  state/              valori iniziali, controlli, salvataggio
-  lib/                scorciatoie, collegamento tra React e motore
-tests/                test di motore e stato
-public/               icona del sito
-docs/                 questa documentazione
-.github/workflows/    pubblicazione automatica
-```
-
-In radice: `avvia.command` (avvio su Mac), `vite.config.ts` (build e server), `package.json` (comandi e librerie).
-
-## Come viaggiano i dati
-
-```
-pannelli -> App (stato) -> studio -> compose -> pezzo -> raster -> canvas
-               |                                  |
-               +-> localStorage, preset .json     +-> env.subject() -> subject/
-```
-
-1. `App.tsx` tiene un oggetto `ProjectState`: pezzo, formato, palette, parole, fps e le regolazioni di ogni pezzo.
-2. Ogni modifica passa al motore con `studio.setState(state)` (vedi `lib/useStudio.ts`) e viene salvata in `localStorage`.
-3. p5 chiama `tick()` a ogni fotogramma, che fa avanzare `t`, la posizione nel loop da 0 a 1.
-4. `compose()` rende `t` a gradini se il movimento è a scatti, lo moltiplica per **cicli per loop**, svuota il raster e chiama `render(raster, t, env)` del pezzo.
-5. Il pezzo chiede il soggetto con `env.subject(cols, rows)` e riceve una luminosità per cella: da 0 a 1, oppure -1 dove non c'è niente.
-6. `paint()` in `raster.ts` sostituisce gli indici con i colori della palette e ingrandisce l'immagine senza smussatura.
-7. La barra del tempo si iscrive con `studio.onTick` e si aggiorna senza ridisegnare React.
-
-Un fotogramma dipende solo da tempo, seed, parametri, parole e file. Per questo anteprima ed export coincidono.
-
-## Il raster
-
-Un punto del raster è un quadrato di lato `dot` pixel. Ogni pezzo decide `dot` a partire dal **pixel** scelto:
-
-| Pezzo | `dot` |
+| Cartella | Contenuto |
 |---|---|
-| moiré | pixel |
-| glifi, fasce | pixel / 4 |
-| mosaico | pixel / 8 |
+| `src/engine/` | motore. `types.ts` contiene il contratto tra le parti: conviene leggerlo per primo |
+| `src/systems/` | un file principale per sistema, più eventuali file di shader; `index.ts` li elenca |
+| `src/export/` | `recorder.ts` scrive l'MP4, `download.ts` lo consegna |
+| `src/state/` | valori iniziali, lettura e scrittura in `localStorage` (chiave `deriva-1`) |
+| `src/components/`, `src/lib/` | interfaccia, tasti, ciclo di vita dello studio |
+| `src/dev/lab.ts` | banco di prova, aperto da `lab.html`. Non entra nella build |
 
-I valori del raster sono indici di palette: 0 fondo, 1 inchiostro, 2 medio, 3 chiaro.
+## Dal seed al canvas
 
-## Export
+```
+seed ── makeRecipe ──> ricetta ──> sistema ──> lastra ──> finitura ──> canvas ──> MP4
+                                      ↑
+                 frase ──> parole ──> lettere (campo di distanze)
+```
 
-- **MP4:** `studio.exportMp4` fotografa lo stato, ferma l'anteprima e passa a `export/mp4.ts`. Per ogni fotogramma `i` disegna il tempo `i / totale` e lo consegna a Mediabunny, che lo codifica in H.264 con WebCodecs. Un computer lento ci mette di più, ma il video è lo stesso.
-- **PNG:** ridisegna il momento corrente su un canvas a parte, ingrandito di 1, 2 o 4 volte.
-- **Serie:** sei PNG con seed consecutivi.
+1. **Ricetta** (`recipe.ts`, `palette.ts`). Una funzione pura: dal seed escono sistema, scala, velocità, margine, pixel, carattere e tre colori. Pixel, carattere e colori hanno ognuno il proprio generatore casuale, quindi si ritoccano separatamente.
+2. **Composizione** (`composition.ts`). Mette insieme lettere, sistema, strappi e finitura. Nasce con un seed e muore con quello dopo.
+3. **Sistema** (`src/systems/`). Avanza la simulazione in `step()` e disegna in `draw()`.
+4. **Lastra**. Il sistema non sceglie i colori. Scrive coperture: rosso per l'inchiostro, verde per l'accento, blu per chiedere più rottura in pixel.
+5. **Finitura** (`finish.ts`, `zone.ts`). Uguale per tutti i sistemi: aggiunge il margine, rompe alcune zone in celle o in retino, applica i tre colori piatti.
+6. **Studio** (`studio.ts`). Gestisce canvas, ciclo di disegno, pausa, registrazione e perdita del contesto grafico.
 
-Video e serie mostrano l'avanzamento e si possono annullare con un `AbortSignal`.
+`gl.ts` è lo strato sopra WebGL2: programmi, bersagli, passate a tutto campo. I programmi restano in memoria e si riconoscono dal sorgente; per questo gli shader sono stringhe costanti e i parametri passano come uniform. `warmup.ts` compila in anticipo gli shader degli altri sistemi mentre il visual va, così il primo "genera" non si blocca.
 
-## Stato e sicurezza dei dati
+## Le lettere
 
-- `state/defaults.ts`: valori iniziali e limiti.
-- `state/sanitize.ts`: controlla tutto ciò che arriva da `localStorage` o da un preset e corregge i valori fuori scala.
-- `state/storage.ts`: salva con la chiave `ascii-motion-v4`. Aumenta il numero se cambi i valori iniziali e vuoi che sostituiscano quelli già nei browser.
+Ogni parola viene disegnata su un canvas 2D (`typeset.ts`) e trasformata in un campo di distanze (`distance.ts`): per ogni punto, quanto dista dal bordo della lettera. È positivo dentro e negativo fuori, e l'unità è il lato corto del fotogramma.
 
-## File dell'utente
+Un sistema legge il campo con due funzioni GLSL di `LETTERS_GLSL`:
 
-`sources/index.ts` sceglie il lettore. `media.ts` riduce immagini e video a una luminosità per cella e toglie il fondo a tinta unita. `model.ts` legge i modelli con three e li riduce a punti e triangoli, che `subject/mesh.ts` disegna da sé. Un modello non può scaricare niente dalla rete.
+- `scene(uv)`: la parola composta a tutto fotogramma;
+- `line(q)`: la stessa parola su una riga.
 
-## Build e pubblicazione
+Il passaggio da una parola all'altra avviene dentro queste funzioni, quindi il sistema non deve occuparsene. Senza parole le stesse funzioni restituiscono forme astratte (`forms.ts`).
 
-- `vite.config.ts` usa percorsi relativi (`base: './'`), così il sito funziona anche in una sottocartella di GitHub Pages. Un piccolo plugin impedisce a p5 di scaricare le traduzioni dei suoi messaggi.
-- p5 viene scaricato dopo l'interfaccia; React sta in un file a parte.
-- `.github/workflows/deploy.yml` parte a ogni push su `main` (o a mano da GitHub): `npm ci`, `npm test`, `npm run build`, poi pubblica `dist/`. Se un test fallisce, il sito non cambia.
+## Tempo e determinismo
+
+- La simulazione avanza a passi fissi di 1/60 di secondo, qualunque sia la frequenza dello schermo (`clock.ts`). Oltre i 4 passi di ritardo il visual rallenta e non recupera.
+- `frame.time` conta i secondi reali. `frame.flow` scorre alla velocità della ricetta e risente di caos e strappi.
+- I sistemi usano solo `ctx.random`, la ricetta e il frame. `Math.random` compare in un solo punto: la scelta del seed in `nextSeed`.
+- Gli strappi (`tears.ts`) dipendono dal seed e dal caos.
+- A parità di seed, frase, caos e mouse il risultato è lo stesso. Nello studio una parola può entrare qualche fotogramma prima o dopo, perché i font si caricano in modo asincrono; il banco di prova invece li aspetta.
+
+L'anteprima scende a metà risoluzione se il computer resta sotto i 40 fotogrammi al secondo per circa due secondi, e parte già a metà sui dispositivi touch. Il video è sempre in 4K.
+
+## Registrazione
+
+Durante il rec un passo della simulazione corrisponde a un fotogramma del video. Se il computer fatica rallenta l'anteprima, non il file.
+
+- WebCodecs codifica in H.264 High 5.2, Mediabunny costruisce l'MP4.
+- La qualità è costante e scende solo quando la scena supera circa 90 Mbit/s di media. Dove il browser non lascia scegliere il quantizzatore si usa un bitrate fisso.
+- C'è un fotogramma chiave ogni 2 secondi, per montare con comodità.
+- Il file si scrive nello spazio privato del sito su disco, oppure in memoria se il disco non è disponibile, e poi passa ai download.
 
 ## Test
 
-`tests/engine.test.ts` controlla tra l'altro che ogni pezzo chiuda il loop, sia deterministico e regga formati, pixel e parole difficili. `tests/state.test.ts` controlla valori salvati e preset.
+`npm test` esegue i test in `tests/`: ricetta, palette, strappi, parole, stato salvato. Coprono la logica pura. La parte visiva si controlla a occhio con il banco di prova, descritto in [nuovo-sistema.md](nuovo-sistema.md).
+
+## Pubblicazione
+
+A ogni push su `main`, `.github/workflows/deploy.yml` esegue test e build e pubblica `dist/` su GitHub Pages. I percorsi sono relativi, quindi la stessa build funziona in qualsiasi cartella.
