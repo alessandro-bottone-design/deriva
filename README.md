@@ -1,30 +1,31 @@
 # ascii motion
 
-Uno strumento web per fare motion graphics in ASCII art. Il codice calcola ogni fotogramma: scrivi le tue parole, scegli uno dei cinque pezzi e scarichi un video MP4 che torna al punto di partenza senza scatti.
+Uno strumento web per fare motion graphics fatte di pixel, tessere e barre. Il codice calcola ogni fotogramma: scegli uno dei quattro pezzi, un soggetto e una palette, poi scarichi un video MP4 che torna al punto di partenza senza scatti, oppure un poster in PNG.
 
-**Provalo online:** https://alessandro-bottone-design.github.io/ascii-motion/
+**Online:** https://alessandro-bottone-design.github.io/ascii-motion/ (il sito pubblica il ramo `main`).
 
 ![L'interfaccia: a sinistra i pezzi e l'export, al centro l'anteprima, a destra le regolazioni](docs/immagini/interfaccia.png)
 
-![I cinque pezzi in formato 4:5: segnale, tipografia, flusso, solido, viaggio](docs/immagini/pezzi.png)
+![I quattro pezzi in formato 4:5: moiré, glifi, fasce, mosaico](docs/immagini/pezzi.png)
 
 ## Cosa fa
 
-| Tasto | Pezzo | Cosa vedi | Durata iniziale |
-|---|---|---|---|
-| 1 | segnale | pannelli di dati in stile terminale e una parola grande | 8 s |
-| 2 | tipografia | parole giganti: una si disfa mentre la successiva si compone | 8 s |
-| 3 | flusso | curve di livello che si muovono, con la parola in rilievo | 6 s |
-| 4 | solido | solidi 3D che cambiano forma, oppure un tuo file | 6 s |
-| 5 | viaggio | tre fasi: tunnel, terreno, salto | 15 s |
+| Tasto | Pezzo | Cosa vedi |
+|---|---|---|
+| 1 | moiré | scacchiere, anelli e righe che interferiscono, in un manifesto con il margine |
+| 2 | glifi | il soggetto ricostruito con tessere di lettere e trame, con un bordo frastagliato |
+| 3 | fasce | barrette orizzontali, interferenze, strappi e colature |
+| 4 | mosaico | un retino di tessere ornamentali, oppure una griglia di quadratini che scorre |
 
+- Soggetti: nessuno, una forma generata, le tue parole o un tuo file (immagine, video, `.obj`, `.glb`, `.gltf`).
+- Palette: sei, tutte a colori piatti.
 - Formati: 16:9 (1920 × 1080), 9:16 (1080 × 1920), 4:5 (1080 × 1350).
-- Export: MP4 a 30 o 60 fps, senza audio, oppure PNG del singolo fotogramma.
-- File tuoi (nel pezzo solido): immagini, video, modelli `.obj`, `.glb`, `.gltf`. Restano sul tuo computer.
+- Export: MP4 a 30 o 60 fps senza audio, PNG a 1x, 2x e 4x, serie di 6 varianti.
+- I file che carichi restano sul tuo computer.
 
 ## Come si usa
 
-Online non devi installare niente. Per esportare gli MP4 usa Chrome o Edge: serve un browser Chromium con WebCodecs.
+Online non devi installare niente. Per esportare gli MP4 serve un browser Chromium con WebCodecs: usa Chrome o Edge.
 
 ### Sul tuo computer
 
@@ -41,7 +42,7 @@ npm run dev
 
 Poi apri l'indirizzo che compare (di solito http://localhost:8137).
 
-> **Il doppio clic su `index.html` non funziona.** Il browser blocca i moduli JavaScript aperti come file (`file://`) e vedi una pagina vuota. Usa uno dei due modi qui sopra o la versione online.
+> Il doppio clic su `index.html` non funziona: il browser blocca i moduli JavaScript aperti come file e vedi una pagina vuota.
 
 ### Comandi per chi modifica il codice
 
@@ -55,9 +56,13 @@ Poi apri l'indirizzo che compare (di solito http://localhost:8137).
 
 A ogni push sul ramo `main`, GitHub Actions esegue test e build e pubblica il sito su GitHub Pages.
 
+## Versioni
+
+Questa è la versione 3. La versione 2, con cinque pezzi fatti di caratteri, resta nel tag git `v2`.
+
 ## Documentazione
 
-- [Guida completa](docs/guida.md): tutti i comandi, i file, l'export, i problemi comuni.
+- [Guida](docs/guida.md): comandi, soggetti, export, problemi comuni.
 - [Architettura](docs/architettura.md): cartelle e percorso dei dati.
 - [Aggiungere un pezzo](docs/nuovo-pezzo.md): un esempio passo per passo.
 

@@ -14,7 +14,6 @@ const BAR = 20
 export function Export({
   fps,
   progress,
-  series,
   videos,
   scale,
   disabled,
@@ -28,8 +27,6 @@ export function Export({
 }: {
   fps: 30 | 60
   progress: Progress | null
-  /** vero mentre si salvano le varianti */
-  series: boolean
   /** quanti video produce "tutti" */
   videos: number
   scale: PngScale
@@ -47,9 +44,7 @@ export function Export({
   const filled = Math.round((progress?.ratio ?? 0) * BAR)
   return (
     <Section title="esporta">
-      {series ? (
-        <p className="text-muted">salvo le 6 varianti…</p>
-      ) : busy ? (
+      {busy ? (
         <div className="flex flex-col gap-1">
           <p className="truncate text-muted">{progress.file || 'preparo…'}</p>
           <div role="progressbar" aria-label="avanzamento export" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="flex justify-between gap-1">

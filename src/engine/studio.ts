@@ -136,10 +136,11 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
   }
 
   function tick() {
-    const now = performance.now()
-    const dt = Math.min(0.1, (now - last) / 1000)
-    last = now
     if (destroyed || exporting || painting || !(playing || dirty)) return
+    // il tempo si misura tra fotogrammi disegnati: un video lento a cercare non rallenta il loop
+    const now = performance.now()
+    const dt = Math.min(0.25, (now - last) / 1000)
+    last = now
     if (playing) t = frac(t + dt / safeConf(state.scenes[state.scene]).duration)
     dirty = false
     const at = t
@@ -276,10 +277,11 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
       painting = work.then(() => {}).catch(() => {}).finally(() => (painting = null))
       download(await work, fileName(scene, format, 'png').replace('.png', `-${scale}x.png`))
     },
-    async saveSeries(scale = 1) {
+    async saveSeries(scale = 1, { signal, onProgress } = {}) {
       if (exporting) throw new Error('un export è già in corso')
       const own = new AbortController()
       exporting = own
+      const stop = signal ? AbortSignal.any([signal, own.signal]) : own.signal
       sketch.noLoop()
       try {
         const snapshot = structuredClone(state)
@@ -292,11 +294,17 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
         const conf = snapshot.scenes[snapshot.scene]
         const first = conf.seed
         for (let i = 0; i < 6; i++) {
-          if (own.signal.aborted) return 'cancelled'
+          if (stop.aborted) return 'cancelled'
           conf.seed = (first + i) % 100000
-          const name = fileName(snapshot.scene, snapshot.format, 'png').replace('.png', `-seed${conf.seed}.png`)
-          await save(dir, await png(snapshot, list, src, at, scale), name)
+          const name = fileName(snapshot.scene, snapshot.format, 'png').replace('.png', `-${scale}x-seed${conf.seed}.png`)
+          onProgress?.(i / 6, name)
+          // un giro di eventi: la barra si aggiorna e "annulla" risponde
+          await new Promise((resolve) => setTimeout(resolve))
+          const blob = await png(snapshot, list, src, at, scale)
+          if (stop.aborted) return 'cancelled'
+          await save(dir, blob, name)
         }
+        onProgress?.(1, '')
         return 'done'
       } finally {
         exporting = null

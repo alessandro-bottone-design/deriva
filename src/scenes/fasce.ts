@@ -35,7 +35,7 @@ export const fasce: Scene = {
     // con le parole le barre restano basse, o le lettere non si leggono
     const height = Math.min(Number(env.p.altezza), env.subjectId === 'parole' ? 20 : 48)
     const pitch = Math.max(3, Math.round(height / dot))
-    const gap = Math.max(1, Math.round(pitch * 0.2))
+    const gap = Math.max(1, Math.round(pitch * (env.subjectId === 'parole' ? 0.12 : 0.2)))
     const unit = Math.max(1, Math.round(4 / dot))
     const W = Math.min(cols, Math.ceil(r.W / dot))
     const H = Math.min(rows, Math.ceil(r.H / dot))
@@ -73,13 +73,15 @@ export const fasce: Scene = {
       const left = Math.round((gc - 1) * (words ? 0.06 : 0.02))
       const bw = gc - 1 - left * 2
       // le parole stanno in un riquadro basso, o le lettere si allungano troppo
-      const bh = words ? Math.min(bottom - top, Math.round(bw * 0.62)) : bottom - top
+      const bh = words ? Math.min(bottom - top, Math.round(bw * (portrait ? 0.75 : 0.62))) : bottom - top
       const yt = words ? top + Math.round((bottom - top - bh) * 0.45) : top
       const lum = env.subject(bw, bh)
       for (let y = 0; y < bh; y++)
         for (let x = 0; x < bw; x++) {
           const l = lum[y * bw + x]
-          if (l >= 0) field[(y + yt) * gc + x + left] = words ? 1 : clamp(0.42 + l * 0.6 + (full - 0.55) * 0.5)
+          // nei file il tono conta di più: una foto non deve diventare un blocco
+          const tone = env.subjectId === 'file' ? 0.14 + l * 0.8 : 0.42 + l * 0.6
+          if (l >= 0) field[(y + yt) * gc + x + left] = words ? 1 : clamp(tone + (full - 0.55) * 0.5)
         }
     }
     const at = (x: number, y: number): number => {
@@ -107,7 +109,7 @@ export const fasce: Scene = {
     for (let j = 0; j < nRows; j++) {
       const y0 = offY + j * pitch
       // alcune righe sono sottili, come inchiostro mancato
-      const thin = hash(j, seed, 31) < 0.12
+      const thin = !words && hash(j, seed, 31) < 0.12
       const y1 = y0 + (thin ? Math.max(1, Math.round((pitch - gap) / 2)) : pitch - gap)
       const ym = y0 + pitch / 2
       const dir = way === 'alternata' ? (Math.floor(j / 3) & 1 ? -1 : 1) : side
@@ -134,7 +136,7 @@ export const fasce: Scene = {
           const slip = q > 0.9 ? shift : 0
           const end = Math.min(W, x + len)
           for (let px = Math.max(0, x); px < end; px++) {
-            if (at(px - slip, ym) < 0.5) continue
+            if (at(px - slip, ym) < 0.35) continue
             // con il punto grosso i tagli mangerebbero le aste: restano piene
             if (dot < 6 && (lines ? mod(px, period) >= period - 1 : px === x)) continue
             for (let yy = y0; yy < y1; yy++) data[yy * cols + px] = INK
@@ -204,7 +206,8 @@ export const fasce: Scene = {
         let base = -1
         for (let g = Math.floor((i * colW) / G); g < Math.floor(((i + 1) * colW) / G) && g < gc; g++) base = Math.max(base, lowest[g])
         bases.push(base)
-        if (base >= 0 && (hero < 0 || Math.abs(i - wanted) < Math.abs(hero - wanted))) hero = i
+        // sotto le parole niente colatura lunga: si leggerebbe come un'asta in più
+        if (!words && base >= 0 && (hero < 0 || Math.abs(i - wanted) < Math.abs(hero - wanted))) hero = i
       }
       for (let i = 0; i < n; i++) {
         const base = bases[i]

@@ -1,56 +1,52 @@
 # Aggiungere un pezzo
 
-Un pezzo è un oggetto che scrive caratteri in una griglia. In questo esempio aggiungi **onde**, il sesto.
+Un pezzo è un oggetto che scrive indici di colore in un raster. In questo esempio aggiungi **onde**, il quinto.
 
 ## 1. Dai un nome tecnico al pezzo
 
-In `src/engine/types.ts` aggiungi `'wave'` a `SceneId`:
+In `src/engine/types.ts` aggiungi `'onde'` a `SceneId`:
 
 ```ts
-export type SceneId = 'signal' | 'type' | 'flow' | 'solid' | 'voyage' | 'wave'
+export type SceneId = 'moire' | 'glifi' | 'fasce' | 'mosaico' | 'onde'
 ```
 
-## 2. Scrivi la scena
+## 2. Scrivi il pezzo
 
-Crea `src/scenes/wave.ts`:
+Crea `src/scenes/onde.ts`:
 
 ```ts
-// 06 onde: una sinusoide piena che scorre, con un po' di rumore.
-import { TAU, clamp, loopNoise, mod } from '../engine/noise'
-import { BOLD, GREY } from '../engine/palette'
-import { HEAD, header, progress, wordAt } from './caption'
+// onde: colonne che salgono e scendono; dentro il soggetto cambiano colore.
+import { TAU, loopNoise } from '../engine/noise'
+import { INK, MID } from '../engine/palette'
 import type { Scene } from './types'
 
-export const wave: Scene = {
-  id: 'wave',
+export const onde: Scene = {
+  id: 'onde',
   name: 'onde',
   duration: 6,
-  cell: 24,
+  pixel: 16,
+  subject: 'forma',
   params: [
-    { key: 'height', label: 'altezza', type: 'range', min: 0.1, max: 1, step: 0.05, def: 0.6 },
-    { key: 'ripple', label: 'increspatura', type: 'toggle', def: true },
+    { key: 'altezza', label: 'altezza', type: 'range', min: 0.1, max: 1, step: 0.05, def: 0.6 },
+    { key: 'increspatura', label: 'increspatura', type: 'toggle', def: true },
   ],
-  render(g, t, { p, words, noise, ramp }) {
-    const { cols, rows } = g
-    const mid = rows / 2
-    const amp = (rows / 2 - HEAD - 1) * Number(p.height)
+  dot: (pixel) => pixel / 2,
+  render(r, t, { p, seed, noise, subject }) {
+    const { cols, rows } = r
+    const lum = subject(cols, rows)
+    const amp = (rows / 2) * Number(p.altezza)
 
     for (let x = 0; x < cols; x++) {
       // tre creste in larghezza, un'onda intera per loop
       let v = Math.sin((x / cols) * TAU * 3 - t * TAU)
-      if (p.ripple) v += loopNoise(noise, x * 0.08, 0, t, 0.6) * 0.5
-      const top = Math.round(mid - clamp(v, -1, 1) * amp)
-      g.set(x, top, '█', BOLD)
-      // sotto la cresta il riempimento sfuma lungo la serie di caratteri
-      for (let y = top + 1; y < rows - HEAD; y++) {
-        const depth = clamp((y - top) / (rows - HEAD - top))
-        g.set(x, y, ramp[clamp(Math.round((1 - depth) * (ramp.length - 1)), 1, ramp.length - 1)], GREY)
+      if (p.increspatura) v += loopNoise(noise, x * 0.08, seed * 0.1, t, 0.6) * 0.5
+      const top = Math.round(rows / 2 - v * amp)
+      for (let y = 0; y < rows; y++) {
+        const inside = lum[y * cols + x] >= 0
+        if (y >= top) r.set(x, y, inside ? MID : INK)
+        else if (inside) r.set(x, y, INK)
       }
     }
-
-    const count = words.length || 1
-    header(g, 'onde', wordAt(words, mod(Math.floor(t * count), count), 'onde'))
-    progress(g, t)
   },
 }
 ```
@@ -60,11 +56,10 @@ export const wave: Scene = {
 In `src/scenes/index.ts`:
 
 ```ts
-import { wave } from './wave'
+import { onde } from './onde'
 
-export const SCENE_MAP: Record<SceneId, Scene> = { signal, type, flow, solid, voyage, wave }
-
-export const SCENES: SceneMeta[] = [signal, type, flow, solid, voyage, wave]
+export const SCENE_MAP: Record<SceneId, Scene> = { moire, glifi, fasce, mosaico, onde }
+export const SCENES: SceneMeta[] = [moire, glifi, fasce, mosaico, onde]
 ```
 
 L'ordine di `SCENES` decide la numerazione nell'interfaccia e nei nomi dei file. Pulsante, parametri, valori iniziali e salvataggio si creano da soli.
@@ -77,38 +72,33 @@ npm test
 npm run dev
 ```
 
-I test provano anche il pezzo nuovo: controllano che il loop si chiuda.
+I test provano anche il pezzo nuovo.
 
 ## 5. Aggiorna le parti scritte a mano
 
-Alcuni punti danno per scontato che i pezzi siano cinque:
-
 | File | Cosa cambiare |
 |---|---|
-| `src/lib/useShortcuts.ts` | l'espressione `/^[1-5]$/`, altrimenti il tasto `6` non risponde |
-| `src/components/panels/Export.tsx` | il testo **tutti i 15 video** (con sei pezzi sono 18) |
-| `src/components/Help.tsx` | "cinque animazioni", "tutti i 15 video", "1 – 5" |
+| `src/lib/useShortcuts.ts` | l'espressione `/^[1-4]$/`, altrimenti il tasto `5` non risponde |
+| `src/components/Help.tsx` | "sono quattro", "tutti i 12 video", "1 – 4" |
 | `README.md`, `docs/guida.md` | tabelle e numeri |
 
 ## Cosa riceve `render`
 
-`render(g, t, env)` viene chiamata a ogni fotogramma.
+`render(r, t, env)` viene chiamata a ogni fotogramma.
 
-- `g` è la griglia: `g.cols` colonne, `g.rows` righe, `g.aspect` (altezza diviso larghezza di una cella). Per disegnare usa `g.set`, `g.text`, `g.fill`, `g.box`.
-- `t` va da 0 a 1 e indica la posizione nel loop.
-- `env.p` contiene i parametri. Convertili con `Number()` o `String()`; per un interruttore basta `if (p.ripple)`.
-- `env.words` sono le parole già ripulite. La lista può essere vuota: usa `wordAt(words, i, 'onde')`.
-- `env.ramp` è la serie di **caratteri** scelta, dal più leggero al più pieno.
-- `env.noise` è il rumore legato al seed; `env.seed` è il numero.
-- `env.source` è il file caricato, passato solo a `solid`.
+- `r` è il raster: `r.cols` e `r.rows` punti, `r.W` e `r.H` pixel di uscita, `r.dot` il lato di un punto. Per disegnare usa `r.set`, `r.rect` e `r.clear`. Il raster arriva vuoto.
+- `t` va da 0 a 1: la posizione nel loop, già a gradini se il movimento è a scatti.
+- `env.subject(cols, rows)` restituisce il soggetto scelto, una luminosità per cella (-1 = vuoto).
+- `env.subjectId` dice quale soggetto è: `nessuno`, `forma`, `parole` o `file`.
+- `env.p` contiene i parametri. Convertili con `Number()` o `String()`; per un interruttore basta `if (p.increspatura)`.
+- `env.seed`, `env.noise`, `env.words`, `env.motion`, `env.pixel`.
 
-Tipi di parametro: `range` (cursore), `select` (menu), `toggle` (interruttore). La definizione è in `src/engine/types.ts`.
+I tipi di parametro sono `range` (cursore), `select` (menu) e `toggle` (interruttore). La definizione è in `src/engine/types.ts`, quella di `env` in `src/scenes/types.ts`.
 
 ## Regole
 
 - **Chiudi il loop.** A `t = 1` il disegno deve coincidere con `t = 0`. Usa `t * TAU` con un numero intero di giri, `loopNoise`, oppure `Math.floor(t * N) % N`.
-- **Niente `Math.random()` né orologio.** Usa `hash`, `rng` o `env.noise` da `engine/noise.ts`, altrimenti l'export cambia a ogni fotogramma.
-- **Lascia libere le bande.** Le prime e le ultime due righe (`HEAD`) servono a testata e barra di avanzamento.
-- **Solo grigi.** Usa i colori di `engine/palette.ts`.
-- **Controlla i tre formati**, anche con la cella a 8 e a 32.
-- `name` in minuscolo, `cell` tra 8, 16, 24 e 32, `duration` tra 2 e 30 secondi.
+- **Niente `Math.random()` né orologio.** Usa `hash`, `rng` o `env.noise` da `engine/noise.ts`.
+- **Solo gli indici della palette:** `BG`, `INK`, `MID`, `LIGHT`. Nelle palette a due colori `MID` e `LIGHT` coincidono con `INK`: controlla che il disegno si legga anche lì.
+- **Controlla i tre formati**, con il pixel a 8 e a 32.
+- `name` in minuscolo, `pixel` tra 8, 16, 24 e 32, `duration` tra 2 e 30 secondi.

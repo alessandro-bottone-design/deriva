@@ -41,8 +41,8 @@ function draw(lines: string[], cols: number, rows: number, aspect: number, fill:
 
   lines.forEach((l, i) => {
     const t = metrics[i]
-    // anche stirando, una riga cortissima non diventa più di tre volte larga quanto alta
-    const sx = stretch ? Math.min(boxW / (t.width || 1), sy0 * 3) : uni
+    // anche stirando, una riga cortissima non si allarga troppo o si legge male
+    const sx = stretch ? Math.min(boxW / (t.width || 1), sy0 * 1.8) : uni
     const sy = stretch ? sy0 : uni
     const slot = total / lines.length
     g.save()

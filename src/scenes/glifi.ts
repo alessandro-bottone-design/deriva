@@ -43,6 +43,8 @@ export const glifi: Scene = {
     const sc = tx * k
     const sr = ty * k
     const lum = gmSubject(env, t, sc, sr)
+    // le lettere hanno aste sottili: tessere piene, senza buchi, e bordo solo all'esterno
+    const words = env.subjectId === 'parole'
 
     // tessere
     for (let y = 0; y < ty; y++) {
@@ -66,7 +68,7 @@ export const glifi: Scene = {
         const px = ox + x * 8
         const py = oy + y * 8
 
-        if (n * 2 < k * k) {
+        if (words ? n === 0 : n * 2 < k * k) {
           // sfondo: segni radi che si accendono e spengono
           if (hash(id, seed, 4) < back * 0.22 && a < 0.7) blit(r, px, py, pick(b < 0.6 ? PUNCT : LETTERS, a / 0.7), MID)
           continue
@@ -75,39 +77,49 @@ export const glifi: Scene = {
         const wobble = loopNoise(env.noise, x * 0.16 + seed * 0.13, y * 0.16, t, 0.6)
         let tone = clamp(0.2 + clamp((sum / n - 0.2) / 0.7) * 0.8 + wobble * 0.24 + (hash(id, seed, 5) - 0.5) * 0.12)
         if (negative) tone = 1 - tone
+        else if (words) tone = 0.55 + tone * 0.45
 
         // buchi a macchie, più frequenti dove il tono è basso
         const hole = loopNoise(env.noise, x * 0.3, y * 0.3 + 40 + seed * 0.07, t, 0.8)
-        if (hole > 0.24 + density * 0.55 + tone * 0.3) continue
+        if (!words && hole > 0.24 + density * 0.55 + tone * 0.3) continue
 
         const family = HATCH[Math.min(4, (frac(env.noise(x * 0.07, y * 0.07, seed * 0.31, 7) * 1.7 + 0.5) * 5) | 0)]
         const patch = env.noise(x * 0.12 + 90, y * 0.12, seed * 0.17, 3)
         const ink = patch > 0.5 ? MID : INK
         const c = hash(id, seed, 6 + (beat >> 1))
 
-        if (tone < 0.24) {
-          if (c < 0.4 + density * 0.55) blit(r, px, py, pick(b < 0.4 ? PUNCT : b < 0.7 ? SIGNS : LETTERS, a), ink)
-        } else if (tone < 0.52) {
-          if (c < 0.6) blit(r, px, py, pick(LETTERS, a), ink)
-          else if (c < 0.82) blit(r, px, py, pick(SIGNS, a), ink)
-          else blit(r, px, py, family[0], ink)
-        } else if (tone < 0.76) {
-          if (c < 0.34) blit(r, px, py, pick(LETTERS, a), ink)
-          else if (c < 0.66) blit(r, px, py, family[1], ink)
-          else if (c < 0.9) blit(r, px, py, pick(b < 0.65 ? LETTERS : SIGNS, a), BG, ink)
-          else blit(r, px, py, pick(BLOCKS, a), ink)
-        } else {
-          if (c < 0.42) blit(r, px, py, family[2], ink)
-          else if (c < 0.78) blit(r, px, py, pick(b < 0.7 ? LETTERS : SIGNS, a), BG, ink)
-          else if (c < 0.9) blit(r, px, py, family[1], ink)
-          else blit(r, px, py, pick(BLOCKS, a), ink)
+        const draw = () => {
+          if (tone < 0.24) {
+            if (c < 0.4 + density * 0.55) blit(r, px, py, pick(b < 0.4 ? PUNCT : b < 0.7 ? SIGNS : LETTERS, a), ink)
+          } else if (tone < 0.52) {
+            if (c < 0.6) blit(r, px, py, pick(LETTERS, a), ink)
+            else if (c < 0.82) blit(r, px, py, pick(SIGNS, a), ink)
+            else blit(r, px, py, family[0], ink)
+          } else if (tone < 0.76) {
+            if (c < 0.34) blit(r, px, py, pick(LETTERS, a), ink)
+            else if (c < 0.66) blit(r, px, py, family[1], ink)
+            else if (c < 0.9) blit(r, px, py, pick(b < 0.65 ? LETTERS : SIGNS, a), BG, ink)
+            else blit(r, px, py, pick(BLOCKS, a), ink)
+          } else {
+            if (c < 0.42) blit(r, px, py, family[2], ink)
+            else if (c < 0.78) blit(r, px, py, pick(b < 0.7 ? LETTERS : SIGNS, a), BG, ink)
+            else if (c < 0.9) blit(r, px, py, family[1], ink)
+            else blit(r, px, py, pick(BLOCKS, a), ink)
+          }
+        }
+        draw()
+        // con le parole la tessera si ritaglia sulla lettera: le controforme restano aperte
+        if (words && n < k * k) {
+          const s = 8 / k
+          for (let j = 0; j < k; j++)
+            for (let i = 0; i < k; i++)
+              if (lum[(y * k + j) * sc + x * k + i] <= 0.12) r.rect(px + i * s, py + j * s, s, s, BG)
         }
       }
     }
 
     if (border <= 0) return
-    // le parole hanno aste sottili: bordo più stretto, per non impastarle
-    drawBorder(r, lum, sc, sr, 8 / k, ox, oy, border * (env.subjectId === 'parole' ? 2.4 : 4.5), edge, t, seed, env.noise)
+    drawBorder(r, lum, sc, sr, 8 / k, ox, oy, border * (words ? 1.8 : 4.5), words ? 0 : 1, edge, t, seed, env.noise)
   },
 }
 
@@ -121,6 +133,8 @@ function drawBorder(
   ox: number,
   oy: number,
   width: number,
+  /** 0 = il bordo non entra nella sagoma */
+  inward: number,
   color: number,
   t: number,
   seed: number,
@@ -184,11 +198,12 @@ function drawBorder(
       const fine = loopNoise(noise, x * 0.17, y * 0.17 + 11, t, 0.9)
       // cuore pieno a cavallo del confine, spesso a tratti
       const outer = width * (0.55 + bulk * 1.1 + fine * 0.7)
-      const inner = width * (0.12 + Math.max(0, fine) * 0.6)
-      let on = d <= outer && d >= -inner
+      const inner = width * (0.12 + Math.max(0, fine) * 0.6) * inward
+      // attorno alle lettere il bordo è un filo staccato, per non ingrossarle
+      let on = d <= outer && d >= (inward > 0 ? -inner : 2)
       if (on && d > outer * 0.45) on = hash(x, y, seed + beat) > 0.18
       else if (!on && d > outer) on = hash(x, y, seed + beat + 50) < 0.16 * (1 - (d - outer) / (reach - outer + 1))
-      else if (!on && d < 0) on = hash(x, y, seed + beat + 90) < 0.12
+      else if (!on && d < 0) on = inward > 0 && hash(x, y, seed + beat + 90) < 0.12
       if (!on) continue
       r.rect(x, y, 2, 2, color)
     }

@@ -33,13 +33,12 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const [dropping, setDropping] = useState(false)
   const [progress, setProgress] = useState<Progress | null>(null)
-  const [series, setSeries] = useState(false)
   const [scale, setScale] = useState<PngScale>(1)
   const abort = useRef<AbortController | null>(null)
   const host = useRef<HTMLDivElement>(null)
 
   const studio = useStudio(host, state, setStatus)
-  const exporting = progress !== null || series
+  const exporting = progress !== null
   const scene = SCENES.find((s) => s.id === state.scene) ?? SCENES[0]
   const config = state.scenes[scene.id]
   const format = FORMATS[state.format]
@@ -72,20 +71,6 @@ export default function App() {
       () => setStatus(`png ${scale}x salvato`),
       (err) => setStatus(`errore: ${message(err)}`),
     )
-  }
-
-  // saveSeries va chiamata subito, dentro il clic: può aprire la scelta della cartella
-  const saveSeries = () => {
-    if (!studio || abort.current || series) return
-    setSeries(true)
-    setStatus('salvo la serie…')
-    studio
-      .saveSeries(scale)
-      .then(
-        (result) => setStatus(result === 'done' ? 'serie salvata' : 'serie annullata'),
-        (err) => setStatus(`errore: ${message(err)}`),
-      )
-      .finally(() => setSeries(false))
   }
 
   const openFile = useCallback(
@@ -138,25 +123,32 @@ export default function App() {
     }
   }, [openFile])
 
-  const exportJobs = async (jobs: ExportJob[]) => {
-    if (!studio || abort.current || series) return
+  /** un export lungo (video o serie): barra di avanzamento e "annulla" */
+  const run = async (
+    label: string,
+    done: string,
+    cancelled: string,
+    work: (opts: { signal: AbortSignal; onProgress: (ratio: number, file: string) => void }) => Promise<'done' | 'cancelled'>,
+  ) => {
+    if (!studio || abort.current) return
     const controller = new AbortController()
     abort.current = controller
     setProgress({ ratio: 0, file: '' })
-    setStatus('esporto…')
+    setStatus(label)
     try {
-      const result = await studio.exportMp4(jobs, {
-        signal: controller.signal,
-        onProgress: (ratio, file) => setProgress({ ratio, file }),
-      })
-      setStatus(result === 'done' ? 'export finito' : 'export annullato')
+      // work parte subito, dentro il clic: può aprire la scelta della cartella
+      const result = await work({ signal: controller.signal, onProgress: (ratio, file) => setProgress({ ratio, file }) })
+      setStatus(result === 'done' ? done : cancelled)
     } catch (err) {
       const aborted = err instanceof DOMException && err.name === 'AbortError'
-      setStatus(aborted ? 'export annullato' : `errore: ${message(err)}`)
+      setStatus(aborted ? cancelled : `errore: ${message(err)}`)
     }
     abort.current = null
     setProgress(null)
   }
+
+  const exportJobs = (jobs: ExportJob[]) => run('esporto…', 'export finito', 'export annullato', (opts) => studio!.exportMp4(jobs, opts))
+  const saveSeries = () => run('salvo la serie…', 'serie salvata', 'serie annullata', (opts) => studio!.saveSeries(scale, opts))
 
   const savePreset = () => {
     download(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }), `preset-${state.scene}.json`)
@@ -235,7 +227,6 @@ export default function App() {
           <Export
             fps={state.fps}
             progress={progress}
-            series={series}
             videos={SCENES.length * FORMAT_IDS.length}
             scale={scale}
             disabled={!studio}

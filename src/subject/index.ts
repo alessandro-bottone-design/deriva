@@ -30,15 +30,18 @@ export function sampleSubject(s: SubjectInput, cols: number, rows: number): Floa
   if (s.id === 'parole') {
     const list = s.words.length ? s.words : ['ascii']
     const word = list[Math.floor(s.t * list.length) % list.length]
-    const tall = rows / cols
+    // in un riquadro alto le lettere diventano aste: la scritta sta in un riquadro più basso, al centro
+    const bh = Math.min(rows, Math.max(1, Math.round(cols * 0.9)))
+    const top = (rows - bh) >> 1
+    const tall = bh / cols
     const lines = displayLines(word, tall > 1.1 ? 5 : tall > 0.8 ? 7 : 12, 5)
-    const mask = textMask(lines, cols, rows, 1, { fill: 0.9, stretch: true, gap: 0.14 })
+    const mask = textMask(lines, cols, bh, 1, { fill: 0.9, stretch: true, gap: 0.14 })
     // la parola ha un leggero rilievo di luce che scorre
     const u = frac(s.t * list.length)
-    for (let y = 0; y < rows; y++) {
+    for (let y = 0; y < bh; y++) {
       for (let x = 0; x < cols; x++) {
         const v = mask[y * cols + x]
-        if (v > 0.35) out[y * cols + x] = v * (0.65 + 0.35 * smooth(0, 0.5, frac((x + y) / (cols + rows) - u)))
+        if (v > 0.35) out[(y + top) * cols + x] = v * (0.65 + 0.35 * smooth(0, 0.5, frac((x + y) / (cols + rows) - u)))
       }
     }
   }

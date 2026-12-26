@@ -71,7 +71,10 @@ export interface Studio {
   /** png del fotogramma corrente, già scaricato. */
   savePng(scale?: PngScale): Promise<void>
   /** 6 png dello stesso pezzo con seed consecutivi; prova a chiedere una cartella (chiamare dal clic). */
-  saveSeries(scale?: PngScale): Promise<'done' | 'cancelled'>
+  saveSeries(
+    scale?: PngScale,
+    opts?: { signal?: AbortSignal; onProgress?: (ratio: number, fileName: string) => void },
+  ): Promise<'done' | 'cancelled'>
   /** mp4 per ogni job; con più job prova a chiedere una cartella. 'cancelled' se annullato. */
   exportMp4(
     jobs: ExportJob[],

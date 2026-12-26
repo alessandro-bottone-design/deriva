@@ -134,21 +134,25 @@ export const moire: Scene = {
 
     const zoneTone = env.p.tono && zones > 1 ? (R() * zones) | 0 : -1
 
-    // soggetto campionato a mezza risoluzione
+    // soggetto campionato a mezza risoluzione; le parole punto per punto, o le aste si perdono
     let lum: Float32Array | null = null
     let body: Uint8Array | null = null
     let halo: Uint8Array | null = null
-    const sc = Math.ceil(w / 2)
-    const sr = Math.ceil(h / 2)
+    const q = env.subjectId === 'parole' ? 1 : 2
+    const sc = Math.ceil(w / q)
+    const sr = Math.ceil(h / q)
     if (env.subjectId !== 'nessuno') {
       // le parole in un riquadro basso, o nel verticale le lettere diventano aste
       const bh = env.subjectId === 'parole' ? Math.min(sr, Math.round(sc * 0.78)) : sr
       const sample = env.subject(sc, bh)
       lum = new Float32Array(sc * sr).fill(-1)
       lum.set(sample, ((sr - bh) >> 1) * sc)
+      // le aste delle lettere si ingrossano di un punto
+      if (env.subjectId === 'parole')
+        for (let i = lum.length - 1; i > 0; i--) if (i % sc) lum[i] = Math.max(lum[i], lum[i - 1])
       body = new Uint8Array(sc * sr)
       for (let i = 0; i < body.length; i++) body[i] = lum[i] >= 0 ? 1 : 0
-      halo = dilate(body, sc, sr, U < 60 ? 1 : 2)
+      halo = dilate(body, sc, sr, env.subjectId === 'parole' ? 3 : U < 60 ? 1 : 2)
     }
     const cutout = env.p.innesto === 'ritaglio'
 
@@ -181,15 +185,17 @@ export const moire: Scene = {
         let color = on ? (z === zoneTone ? MID : INK) : BG
         if (halo && cutout) {
           // il motivo vive solo dentro la sagoma, chiusa da un filo pieno
-          const k = (y >> 1) * sc + (x >> 1)
+          const k = ((y / q) | 0) * sc + ((x / q) | 0)
           if (!body![k]) color = BG
           else if (!body![k - 1] || !body![k + 1] || !body![k - sc] || !body![k + sc]) color = INK
         } else if (halo) {
-          const k = (y >> 1) * sc + (x >> 1)
+          const k = ((y / q) | 0) * sc + ((x / q) | 0)
           if (body![k]) {
             const l = lum![k]
             {
-              const duty = Math.max(1, Math.min(period, Math.round((0.2 + l * 0.85) * period)))
+              // le aste sottili restano quasi piene, o le lettere si sbriciolano
+              const least = env.subjectId === 'parole' ? period - 1 : 1
+              const duty = Math.max(least, Math.min(period, Math.round((0.2 + l * 0.85) * period)))
               color = mod(y - Math.round(t * period * 2), period) < duty ? INK : BG
             }
           } else if (halo[k]) color = BG

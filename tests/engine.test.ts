@@ -21,6 +21,7 @@ import { Lru } from '../src/engine/lru'
 import { Raster } from '../src/engine/raster'
 import type { FormatId, ParamValue, PixelSize, SceneConfig, SceneId, SubjectId } from '../src/engine/types'
 import { displayLines, normalizeWords } from '../src/engine/words'
+import { backgroundMask } from '../src/sources/media'
 import { SCENE_MAP, SCENES, SUBJECTS } from '../src/scenes'
 import type { SceneSource } from '../src/scenes/types'
 
@@ -136,5 +137,25 @@ describe('parti comuni', () => {
     const lru = new Lru<number, number>(3)
     for (let i = 0; i < 10; i++) lru.get(i, () => i)
     expect(lru.size).toBe(3)
+  })
+})
+
+describe('fondo delle immagini', () => {
+  const image = (inside: (x: number, y: number) => number, alpha = 255) =>
+    Uint8ClampedArray.from({ length: 20 * 20 * 4 }, (_, i) => {
+      const p = i >> 2
+      return i % 4 === 3 ? alpha : inside(p % 20, (p / 20) | 0)
+    })
+  const square = (x: number, y: number) => (x > 5 && x < 14 && y > 5 && y < 14 ? 230 : 20)
+
+  it('toglie il fondo a tinta unita e tiene il soggetto', () => {
+    const mask = backgroundMask(image(square), 20, 20)!
+    expect(mask[0]).toBe(1)
+    expect(mask[10 * 20 + 10]).toBe(0)
+  })
+
+  it('non tocca bordi irregolari né immagini piene', () => {
+    expect(backgroundMask(image((x, y) => ((x + y) * 37) % 256), 20, 20)).toBeNull()
+    expect(backgroundMask(image(() => 20), 20, 20)).toBeNull()
   })
 })
