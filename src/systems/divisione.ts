@@ -10,7 +10,6 @@ import { CODE, FILL, FRAG, FUGUE, MARCH, PATTERN, ROWS, SCENE, SMEAR, SOLID, TEX
 
 const MAX = 1200
 
-type Random = () => number
 /** 0 = i figli stanno in fila, 1 = in colonna */
 type Axis = 0 | 1
 /** misure in lati corti */
@@ -81,6 +80,7 @@ const ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10)
 
 export const divisione: SystemDef = {
   id: 'divisione',
+  shaders: [[FRAG, VERT]],
   create({ gl, recipe, letters, aspect, random }) {
     const { scale } = recipe
     const W = Math.max(1, aspect)
@@ -353,7 +353,7 @@ export const divisione: SystemDef = {
         look.phase = mod(look.phase + dt * look.speed, 2)
         return
       }
-      const rate = dt * lerp(0.8, 2, chaos)
+      const rate = dt * lerp(0.8, 1.1, chaos)
       if (cell.t < 1) {
         cell.t = Math.min(1, cell.t + rate / cell.span)
         const k = ease(cell.t)
@@ -390,11 +390,14 @@ export const divisione: SystemDef = {
 
     const cells = new Float32Array(MAX * TEXELS * 4)
     let used = 0
+    /** la parte di fotogramma in cui si disegna adesso */
+    let bounds: Rect = [0, 0, 1, 1]
     /** col caos la gerarchia si fa più estrema */
     let sharp = 1
 
     /** `cell` è la cella intera, `shift` quanto si è spostato il suo contenuto, `clip` il pezzo da disegnare */
-    function put(clip: Rect, cell: Rect, shift: number[], look: number[], map: number[], more: number[]): void {
+    function put(part: Rect, cell: Rect, shift: number[], look: number[], map: number[], more: number[]): void {
+      const clip: Rect = [Math.max(part[0], bounds[0]), Math.max(part[1], bounds[1]), Math.min(part[2], bounds[2]), Math.min(part[3], bounds[3])]
       if (used >= MAX || clip[2] <= clip[0] || clip[3] <= clip[1]) return
       const frame = cell.map((v, i) => v + shift[i % 2])
       // la fuga si misura dai lati veri della cella, non dai tagli interni, e si chiude contro il bordo del fotogramma
@@ -529,8 +532,12 @@ export const divisione: SystemDef = {
         const [lo, hi] = back ? [1 - b, 1 - a] : [a, b]
         return axis ? [0, clamp(lo), 1, clamp(hi)] : [clamp(lo), 0, clamp(hi), 1]
       }
-      place(root, strip(0, edge), f)
-      place(old, strip(edge + bar, 1), f)
+      // la barra scopre il quadro nuovo senza schiacciarlo: compresse, le trame lampeggerebbero su tutto il fotogramma
+      bounds = strip(0, edge)
+      place(root, [0, 0, 1, 1], f)
+      bounds = strip(edge + bar, 1)
+      place(old, [0, 0, 1, 1], f)
+      bounds = [0, 0, 1, 1]
       put(strip(edge, edge + bar), [0, 0, 1, 1], NONE, [SOLID, 0, 1, 0], NONE, NONE)
     }
 

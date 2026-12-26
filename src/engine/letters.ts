@@ -26,6 +26,8 @@ export interface ReadyLetters extends Letters {
   readonly ready: Promise<void>
   /** vero se c'è un campo in preparazione */
   readonly pending: boolean
+  /** vero finché il primo campo non è pronto: non c'è ancora niente da mostrare */
+  readonly empty: boolean
 }
 
 // texel del lato corto: metà del 4k basta, il campo è una rampa e il filtro lineare la ricostruisce
@@ -296,6 +298,9 @@ export function createLetters(parent: Gl, { style, aspect, seed }: { style: Type
     },
     get pending() {
       return !asked || (!!bake && !complete())
+    },
+    get empty() {
+      return to === blank
     },
     get hasWords() {
       return words.length > 0

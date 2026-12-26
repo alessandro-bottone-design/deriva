@@ -26,6 +26,7 @@ type Matter = [tone: number, mass: number, size: number, comb: number]
 
 export const crescita: SystemDef = {
   id: 'crescita',
+  shaders: [[SEED], [GROW], [RULE], [WIND], [LAND], [DRAW]],
   create({ gl, recipe, letters, aspect, random }) {
     const span = (a: number, b: number) => a + (b - a) * random()
     const pick = <T,>(list: readonly T[]): T => list[Math.floor(random() * list.length)]

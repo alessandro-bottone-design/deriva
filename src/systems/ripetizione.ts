@@ -73,7 +73,7 @@ function pulse(at: number, long: number): number {
 /** apertura dello strappo: scatto, sosta, ritorno lungo */
 function burst(age: number): number {
   if (age <= 0) return 0
-  if (age < 0.16) return smooth(0, 0.16, age)
+  if (age < 0.35) return smooth(0, 0.35, age)
   if (age < 0.55) return 1
   return (1 - smooth(0.55, 2.3, age)) ** 2
 }
@@ -81,6 +81,7 @@ const BURST = 2.4
 
 export const ripetizione: SystemDef = {
   id: 'ripetizione',
+  shaders: [[FRAG]],
   create({ gl, recipe, letters, aspect, random }) {
     const span = (a: number, b: number) => a + (b - a) * random()
     const pick = <T,>(list: readonly T[]): T => list[Math.floor(random() * list.length)]
@@ -268,7 +269,7 @@ export const ripetizione: SystemDef = {
         // il passo dell'onda accelera e si riposa, senza mai fermarsi del tutto
         beat = frac(beat + dt * 0.21)
         const gait = lerp(0.25 + 0.75 * (1 - Math.cos(beat * TAU)), 1, chaos * 0.4)
-        glide = frac(glide + dt * plan.slide * (1 + chaos * 1.5))
+        glide = frac(glide + dt * plan.slide * (1 + chaos * 0.3))
         travel += dt * plan.travel * gait
         while (travel >= 1) {
           travel -= 1
@@ -333,7 +334,8 @@ export const ripetizione: SystemDef = {
             goal = Math.max(goal, idle + chaos * 0.75 * hill(-j / (period * 0.7) + cross - late, period * 0.7, rise, stay, fade * 1.6))
             if (plan.growth > 1) goal = growth ** (j - alive) * (0.5 + 0.8 * goal)
             if (kind(base + r) > 1) goal *= 0.4
-            goal *= 2 ** (1.6 * chaos * wander(f.flow * 0.6, hash(base + r, seed, 16)))
+            // piano, come lo scorrere delle parole: più in fretta le aste lampeggiano su mezzo fotogramma
+            goal *= 2 ** (1.6 * chaos * wander(f.flow * 0.25, hash(base + r, seed, 16)))
             speed[i] += ((goal - weight[i]) * lively * lively - speed[i] * damp) / 60
             weight[i] += speed[i] / 60
             if (!started) weight[i] = goal
@@ -389,7 +391,7 @@ export const ripetizione: SystemDef = {
           }
           push[r] += pointer.vx * hit * pointer.force * 0.02
           push[r] *= 0.985
-          own[r] = frac(own[r] + push[r] / 60 + dt * chaos * (hash(k, seed, 8) - 0.5) * 0.4)
+          own[r] = frac(own[r] + push[r] / 60 + dt * chaos * (hash(k, seed, 8) - 0.5) * 0.12)
           const p = glide + plan.lag * j + own[r]
           const zoom = plan.growth > 1 ? growth ** (Math.max(0, alive - 1 - j) * plan.zoom) : 1
           // oltre questa misura le aste diventerebbero un grigio che sfarfalla.

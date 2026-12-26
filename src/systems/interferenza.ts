@@ -159,6 +159,7 @@ function makePlan(random: () => number, scale: number, thin: boolean, hw: number
 
 export const interferenza: SystemDef = {
   id: 'interferenza',
+  shaders: Object.values(SHADERS).map((frag) => [frag]),
   create({ gl, recipe, letters, aspect, random }) {
     const hw = Math.max(1, aspect) / 2
     const hh = Math.max(1, 1 / aspect) / 2

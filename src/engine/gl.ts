@@ -36,6 +36,9 @@ export interface Program {
   use(uniforms: Uniforms): void
 }
 
+/** i sorgenti di un programma, come li vuole program() */
+export type Source = readonly [frag: string, vert?: string]
+
 interface Slot {
   location: WebGLUniformLocation
   type: number
@@ -51,11 +54,21 @@ void main() {
   gl_Position = vec4(p * 2. - 1., 0., 1.);
 }`
 
+interface Started {
+  handle: WebGLProgram
+  shaders: { shader: WebGLShader; text: string }[]
+}
+
 /** cose che valgono per tutto il contesto: programmi già compilati, vao vuoto */
 interface Shared {
   programs: Map<string, Program>
+  /** compilazioni avviate da prepare() e non ancora chieste */
+  started: Map<string, Started>
+  parallel: KHR_parallel_shader_compile | null
   vao: WebGLVertexArrayObject
 }
+
+const keyOf = (frag: string, vert = '') => `${vert}\u0000${frag}`
 
 export class Gl {
   readonly raw: WebGL2RenderingContext
@@ -80,7 +93,7 @@ export class Gl {
     if (!raw.getExtension('EXT_color_buffer_float') && !raw.getExtension('EXT_color_buffer_half_float'))
       throw new Error('questa scheda grafica non può disegnare in virgola mobile')
     this.raw = raw
-    this.shared = { programs: new Map(), vao: raw.createVertexArray()! }
+    this.shared = { programs: new Map(), started: new Map(), parallel: raw.getExtension('KHR_parallel_shader_compile'), vao: raw.createVertexArray()! }
   }
 
   /** un figlio che condivide i programmi e libera insieme tutte le proprie texture con dispose() */
@@ -104,31 +117,23 @@ export class Gl {
    */
   program(frag: string, vert?: string): Program {
     const g = this.raw
-    const key = `${vert ?? ''}\u0000${frag}`
+    const key = keyOf(frag, vert)
     const ready = this.shared.programs.get(key)
     if (ready) return ready
 
-    const compile = (type: number, text: string) => {
-      const s = g.createShader(type)!
-      g.shaderSource(s, text)
-      g.compileShader(s)
-      if (!g.getShaderParameter(s, g.COMPILE_STATUS) && !g.isContextLost()) {
-        const log = g.getShaderInfoLog(s) ?? ''
+    const { handle, shaders } = this.shared.started.get(key) ?? this.start(frag, vert)
+    this.shared.started.delete(key)
+    if (!g.getProgramParameter(handle, g.LINK_STATUS) && !g.isContextLost()) {
+      for (const { shader, text } of shaders) {
+        if (g.getShaderParameter(shader, g.COMPILE_STATUS)) continue
+        const log = g.getShaderInfoLog(shader) ?? ''
         const line = Number(/ERROR: \d+:(\d+)/.exec(log)?.[1] ?? 0)
         const near = text.split('\n').slice(Math.max(0, line - 3), line + 2).join('\n')
         throw new Error(`shader: ${log}\n${near}`)
       }
-      return s
+      throw new Error(`shader: ${g.getProgramInfoLog(handle)}`)
     }
-    const handle = g.createProgram()!
-    const vs = compile(g.VERTEX_SHADER, vert ? PRELUDE + vert : VERT)
-    const fs = compile(g.FRAGMENT_SHADER, PRELUDE + frag)
-    g.attachShader(handle, vs)
-    g.attachShader(handle, fs)
-    g.linkProgram(handle)
-    if (!g.getProgramParameter(handle, g.LINK_STATUS) && !g.isContextLost()) throw new Error(`shader: ${g.getProgramInfoLog(handle)}`)
-    g.deleteShader(vs)
-    g.deleteShader(fs)
+    for (const { shader } of shaders) g.deleteShader(shader)
 
     const slots = new Map<string, Slot>()
     let unit = 0
@@ -153,6 +158,33 @@ export class Gl {
     }
     this.shared.programs.set(key, program)
     return program
+  }
+
+  /** avvia la compilazione senza aspettarla. vero quando program() non farebbe più attendere */
+  prepare(frag: string, vert?: string): boolean {
+    const { programs, started, parallel } = this.shared
+    const key = keyOf(frag, vert)
+    if (programs.has(key)) return true
+    const job = started.get(key)
+    if (job) return !parallel || !!this.raw.getProgramParameter(job.handle, parallel.COMPLETION_STATUS_KHR)
+    started.set(key, this.start(frag, vert))
+    return false
+  }
+
+  /** compila e collega senza chiedere l'esito: è la domanda che ferma tutto finché la scheda non ha finito */
+  private start(frag: string, vert?: string): Started {
+    const g = this.raw
+    const handle = g.createProgram()!
+    const compile = (type: number, text: string) => {
+      const shader = g.createShader(type)!
+      g.shaderSource(shader, text)
+      g.compileShader(shader)
+      g.attachShader(handle, shader)
+      return { shader, text }
+    }
+    const shaders = [compile(g.VERTEX_SHADER, vert ? PRELUDE + vert : VERT), compile(g.FRAGMENT_SHADER, PRELUDE + frag)]
+    g.linkProgram(handle)
+    return { handle, shaders }
   }
 
   private setUniform({ location: l, type, size, unit }: Slot, value: UniformValue, name: string): void {

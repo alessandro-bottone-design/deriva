@@ -92,6 +92,7 @@ function createField(gl: Gl, layer: Layer, aspect: number, salt: number, grip: n
 
 export const spirali: SystemDef = {
   id: 'spirali',
+  shaders: [[START], [RULE], [MASK], [TRACE], [DRAW]],
   create({ gl, recipe, letters, aspect, random }) {
     const plan = makePlan(random, recipe.scale, aspect)
     const halfX = Math.max(1, aspect) / 2

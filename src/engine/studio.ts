@@ -10,12 +10,18 @@ import { Gl } from './gl'
 import { createPointer } from './pointer'
 import { makeRecipe } from './recipe'
 import { MAX_SECONDS, STEP, type FormatId, type ProjectState, type Recipe, type Studio, type StudioStatus } from './types'
+import { createWarmup } from './warmup'
 import { splitPhrase } from './words'
 
 const FPS = 60
 /** in pausa niente si muove: una composizione o una parola nuova avanzano di nascosto di tanto, poi si mostrano */
 const SETTLE = 150
 const SETTLE_PER_FRAME = 8
+/** una composizione nuova si mostra quando ha la sua prima parola e questi passi alle spalle: mai un quadro vuoto */
+const HATCH = 16
+const HATCH_PER_FRAME = 4
+/** oltre questi secondi simulati si mostra comunque */
+const HATCH_LIMIT = 2
 /** una parola entra in scena quando si smette di scrivere, non a ogni lettera */
 const TYPING_MS = 400
 /** un fotogramma è lento sotto i 40 al secondo. dopo due secondi di soli fotogrammi lenti si scende a metà */
@@ -31,6 +37,8 @@ interface Session {
   done: Promise<void>
 }
 
+const SHADERS = Object.values(SYSTEMS).flatMap((def) => def.shaders)
+
 const nextFrame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve))
 
 export async function createStudio(host: HTMLElement, initial: ProjectState): Promise<Studio> {
@@ -39,6 +47,7 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
   const canvas = document.createElement('canvas')
   Object.assign(canvas.style, { display: 'block', width: '100%', height: '100%', objectFit: 'contain' })
   let gl = new Gl(canvas)
+  let warm = createWarmup(gl, SHADERS)
   const input = createPointer(canvas)
   const clock = createClock()
   const stop = new AbortController()
@@ -55,6 +64,8 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
   let session: Session | null = null
   /** passi ancora da fare di nascosto, in pausa */
   let settle = 0
+  /** passi ancora da fare di nascosto prima di mostrare la composizione nuova. intanto resta l'immagine di prima */
+  let hatch = 0
   let dirty = true
   /** la ricetta che non parte: senza, lo stesso errore tornerebbe sessanta volte al secondo */
   let broken: Recipe | null = null
@@ -88,17 +99,11 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
     comp = null
   }
 
-  /** porta canvas e composizione allo stato richiesto */
+  /** porta la composizione allo stato richiesto */
   function sync(): void {
     // poteva essere pesante solo la composizione di prima: una seconda possibilità, poi si resta a metà
     if (half && !small && drops < 2 && comp && comp.recipe !== recipe) half = false
     const { w, h } = FORMATS[format()]
-    const k = half && !session ? 0.5 : 1
-    if (canvas.width !== w * k || canvas.height !== h * k) {
-      canvas.width = w * k
-      canvas.height = h * k
-      dirty = true
-    }
     if (comp?.recipe !== recipe || comp.format !== format()) {
       drop()
       comp = createComposition(gl, {
@@ -110,6 +115,7 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
       })
       phrase = state.phrase
       settle = SETTLE
+      hatch = HATCH
       dirty = true
     } else if (phrase !== state.phrase && performance.now() - typedAt > TYPING_MS) {
       phrase = state.phrase
@@ -126,7 +132,26 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
     if (steps) dirty = true
   }
 
+  /** vero finché la composizione nuova non è pronta da mostrare */
+  function hatching(): boolean {
+    if (!hatch) return false
+    for (let i = 0; i < HATCH_PER_FRAME && hatch; i++) {
+      advance(1)
+      if (!comp!.empty || comp!.frame.time > HATCH_LIMIT) hatch--
+    }
+    clock.reset()
+    return hatch > 0
+  }
+
   function draw(): void {
+    // cambiare misura cancella il canvas: si fa solo quando c'è subito un'immagine da metterci
+    const { w, h } = FORMATS[format()]
+    const k = half && !session ? 0.5 : 1
+    if (canvas.width !== w * k || canvas.height !== h * k) {
+      canvas.width = w * k
+      canvas.height = h * k
+      dirty = true
+    }
     if (!dirty) return
     comp!.draw(null)
     dirty = false
@@ -156,9 +181,10 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
     sync()
     const n = Math.min(settle, SETTLE_PER_FRAME)
     settle -= n
+    hatch = 0
     advance(n)
-    // non ci si ferma con una parola a metà
-    if (!settle && n && comp!.changing) settle = 1
+    // non ci si ferma con una parola a metà, o prima che arrivi
+    if (!settle && n && (comp!.changing || comp!.empty)) settle = 1
     if (!settle) draw()
   }
 
@@ -167,6 +193,7 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
     raf = requestAnimationFrame(tick)
     // la registrazione ha il suo ciclo
     if (lost || session || broken === recipe) return
+    warm()
     try {
       if (paused) {
         clock.reset()
@@ -174,6 +201,7 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
       }
       sync()
       settle = 0
+      if (hatching()) return
       watchSpeed(now)
       advance(clock.steps(now))
       draw()
@@ -199,6 +227,7 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
     try {
       try {
         sync()
+        while (!s.stop && hatching()) await nextFrame()
         dirty = true
         draw()
       } catch (err) {
@@ -217,6 +246,12 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
           }
           sync()
           settle = 0
+          // il video passa da una composizione all'altra con un taglio netto
+          if (hatching()) {
+            await nextFrame()
+            due = performance.now()
+            continue
+          }
           advance(1)
           draw()
         } catch (err) {
@@ -269,6 +304,7 @@ export async function createStudio(host: HTMLElement, initial: ProjectState): Pr
     'webglcontextrestored',
     () => {
       gl = new Gl(canvas)
+      warm = createWarmup(gl, SHADERS)
       lost = false
       broken = null
       dirty = true

@@ -1,5 +1,5 @@
 // il contratto: tutto ciò che motore, sistemi e interfaccia si scambiano.
-import type { Gl, Target, Uniforms } from './gl'
+import type { Gl, Source, Target, Uniforms } from './gl'
 
 export type FormatId = 'v' | 'h'
 export type SystemId = 'crescita' | 'interferenza' | 'divisione' | 'flusso' | 'spirali' | 'erosione' | 'ripetizione' | 'moduli'
@@ -139,6 +139,8 @@ export interface System {
 
 export interface SystemDef {
   id: SystemId
+  /** tutti i programmi che create() può chiedere: si compilano in anticipo, così il primo "genera" non si blocca */
+  shaders: readonly Source[]
   create(ctx: SystemContext): System
 }
 

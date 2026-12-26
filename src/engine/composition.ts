@@ -19,6 +19,8 @@ export interface Composition {
   setWords(words: string[]): void
   /** vero mentre una parola si scioglie nell'altra */
   readonly changing: boolean
+  /** vero finché la prima parola, o la prima forma, non è pronta */
+  readonly empty: boolean
   /**
    * per chi simula più in fretta del vero: finché è vero, `await ready` prima di ogni step().
    * nello studio non serve, e leggere ready costerebbe uno scatto
@@ -37,6 +39,9 @@ export interface CompositionOptions {
   aspect: number
   words: string[]
 }
+
+/** il cursore può scattare, il visual no: il caos lo insegue in circa mezzo secondo */
+const EASE = 1 - Math.exp(-STEP * 2.5)
 
 const NOBODY: Pointer = { x: 0.5, y: 0.5, vx: 0, vy: 0, force: 0 }
 
@@ -86,12 +91,12 @@ export function createComposition(gl: Gl, { recipe, def, format, aspect, words }
       const { count } = frame.tear
       steps++
       frame.time = steps * STEP
-      frame.chaos = chaos
-      frame.tear = { ...tears.step(chaos) }
+      frame.chaos += (chaos - frame.chaos) * (steps === 1 ? 1 : EASE)
+      frame.tear = { ...tears.step(frame.chaos) }
       Object.assign(frame.pointer, pointer)
       // a caos 0 il tempo scorre costante; salendo accelera e respira. lo strappo gli dà una spinta
       const unrest = 0.3 + 0.35 * Math.sin(frame.time * 0.9) * Math.sin(frame.time * 0.37 + 1)
-      frame.flow += STEP * recipe.speed * (1 + chaos * unrest + frame.tear.amount)
+      frame.flow += STEP * recipe.speed * (1 + frame.chaos * unrest + frame.tear.amount)
       letters!.step(frame)
       if (frame.tear.count > count) system!.tear?.(frame.tear.count)
       system!.step(frame)
@@ -104,6 +109,9 @@ export function createComposition(gl: Gl, { recipe, def, format, aspect, words }
     setWords: (next) => letters!.setWords(next),
     get changing() {
       return letters!.mix < 1
+    },
+    get empty() {
+      return letters!.empty
     },
     get pending() {
       return letters!.pending

@@ -7,7 +7,7 @@ export type Jobs = (() => void)[]
 export type Paint = (ctx: CanvasRenderingContext2D) => void
 
 // il disegno è FINE volte più grande del campo, e si fa a strisce per non fermare il fotogramma
-export const FINE = 3
+const FINE = 3
 const STRIP_AREA = 300_000 // texel del campo: circa 3 ms
 
 // il contorno dentro ogni texel, ricavato dalla copertura: due estremi rispetto al centro del texel

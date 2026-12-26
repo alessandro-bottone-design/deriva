@@ -188,6 +188,7 @@ function createPainter(gl: Gl) {
 
 export const erosione: SystemDef = {
   id: 'erosione',
+  shaders: [[PRESS], [SURVEY], [PIECE_FRAG, PIECE_VERT]],
   create(ctx): System {
     const { gl, letters, aspect } = ctx
     const layout = makeLayout(ctx)
@@ -246,7 +247,7 @@ export const erosione: SystemDef = {
         matter.step(f, dt, phase(f, dt), letters.index, touch(f))
       },
       tear: (count) => matter.tear(count),
-      draw(plate, f) {
+      draw(plate) {
         const count = matter.write(data)
         paint(plate, data, count, { u_field: press.field, u_slots: slots, u_extent: [span[0], extent], u_span: span, u_fall: layout.fall, u_floor: layout.floor })
       },

@@ -2,7 +2,7 @@
 import { LETTERS_GLSL } from '../engine/letters'
 import { TAU } from '../engine/noise'
 import type { SystemDef } from '../engine/types'
-import { createCurrent, EYES, FIELD_GLSL } from './flusso-corrente'
+import { createCurrent, CURRENT_SHADERS, EYES, FIELD_GLSL } from './flusso-corrente'
 
 const FRAG = `${LETTERS_GLSL}${FIELD_GLSL}
 in vec2 v_uv;
@@ -166,6 +166,7 @@ interface Plan {
 
 export const flusso: SystemDef = {
   id: 'flusso',
+  shaders: [[FRAG], ...CURRENT_SHADERS.map((frag) => [frag] as const)],
   create({ gl, recipe, letters, aspect, random }) {
     const program = gl.program(FRAG)
     const current = createCurrent(gl, aspect)
@@ -332,7 +333,7 @@ export const flusso: SystemDef = {
       step(f) {
         const dt = f.flow - last
         last = f.flow
-        const pace = dt * 0.036 * (1 + 1.5 * f.tear.amount)
+        const pace = dt * 0.036 * (1 + 0.6 * f.tear.amount)
         run = (run + sense * pace) % plan.wrap[1]
         apart = (apart + dt * 0.036 * f.chaos) % plan.wrap[1]
         aside = (aside + dt * 0.004) % plan.wrap[0]

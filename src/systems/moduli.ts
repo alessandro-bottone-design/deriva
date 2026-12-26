@@ -162,6 +162,7 @@ function createGrid(recipe: Recipe, aspect: number, roots: number, top: number, 
 
 export const moduli: SystemDef = {
   id: 'moduli',
+  shaders: [[WISH], [STATE], [DRAW]],
   create({ gl, recipe, letters, aspect, random }) {
     const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]
     const span = (a: number, b: number) => a + (b - a) * random()

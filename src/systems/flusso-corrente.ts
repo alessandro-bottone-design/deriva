@@ -7,7 +7,7 @@ import { STEP } from '../engine/types'
 /** massimo numero di vortici */
 export const EYES = 2
 
-export const CURRENT_GLSL = `
+const CURRENT_GLSL = `
 uniform vec2 u_push; // corrente di fondo
 uniform vec4 u_eyes[${EYES}]; // vortici: centro, raggio dell'occhio
 uniform vec2 u_turns[${EYES}]; // salto di psi e di phi in un giro attorno al vortice
@@ -238,6 +238,8 @@ vec4 current(vec2 p) {
 }
 `
 
+export const CURRENT_SHADERS = [EASE, DOORS, WIDER, FORCE, RELAX, REST, CORRECT, LEAP, WAKE, FIELD]
+
 export interface Finger {
   /** coordinate centrate */
   x: number
@@ -297,7 +299,7 @@ export function createCurrent(gl: Gl, aspect: number): Current {
   gl.clear(wake.read)
 
   const [easing, opening, wider, forcing, relax, rest, correct, leap, stir, lay] =
-    [EASE, DOORS, WIDER, FORCE, RELAX, REST, CORRECT, LEAP, WAKE, FIELD].map((s) => gl.program(s))
+    CURRENT_SHADERS.map((s) => gl.program(s))
 
   const smoothOut = (level: Level, times: number, fresh = false) => {
     const { state, doors, force, wall } = level
