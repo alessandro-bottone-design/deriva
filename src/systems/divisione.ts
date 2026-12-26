@@ -557,7 +557,8 @@ export const divisione: SystemDef = {
       },
 
       step(f) {
-        const dt = clamp(f.flow - last, 0, 0.1)
+        // il caos moltiplica tagli e crepe: rallentando un po' le trame non lampeggiano
+        const dt = clamp(f.flow - last, 0, 0.1) * lerp(1, 0.6, f.chaos)
         last = f.flow
         if (letters.index !== index) {
           index = letters.index
@@ -565,7 +566,7 @@ export const divisione: SystemDef = {
         }
         age += dt
         // la parola si ricompone appena arriva e si disfa prima che ne arrivi un'altra
-        const together = age > 0.4 && age < lerp(5.2, 3.6, f.chaos)
+        const together = age > 0.4 && age < lerp(5.2, 2.2, f.chaos)
         gather = clamp(gather + (together ? dt : -dt) / 3.4)
 
         live(root, dt, f.chaos)

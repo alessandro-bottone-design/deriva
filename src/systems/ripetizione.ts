@@ -261,7 +261,8 @@ export const ripetizione: SystemDef = {
 
       step(f) {
         const { chaos, pointer } = f
-        const dt = Math.min(0.1, f.flow - last)
+        // più caos vuol dire righe più disuguali: se corressero anche, le aste lampeggerebbero
+        const dt = Math.min(0.1, f.flow - last) * lerp(1, 0.55, chaos)
         last = f.flow
         tear.age += 1 / 60
         const ratio = letters.uniforms().l_ratio as number
@@ -301,7 +302,7 @@ export const ripetizione: SystemDef = {
 
         const touch = locate(pointer.x, pointer.y)
         const lively = 6.5
-        const damp = 2 * lively * lerp(0.85, 0.28, chaos)
+        const damp = 2 * lively * lerp(0.85, 0.5, chaos)
         for (let s = 0; s < layers; s++) {
           const at = s * ROWS
           const along = strips > 1 ? (s + 0.5) / strips : 0.5

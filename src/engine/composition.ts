@@ -2,7 +2,7 @@
 import { createFinish } from './finish'
 import type { Gl, Target } from './gl'
 import { createLetters, type ReadyLetters } from './letters'
-import { rng } from './noise'
+import { lerp, rng } from './noise'
 import { createTears } from './tears'
 import { STEP, type FormatId, type Frame, type Pointer, type Recipe, type System, type SystemDef } from './types'
 
@@ -40,6 +40,8 @@ export interface CompositionOptions {
   words: string[]
 }
 
+/** a caos 1 nessuna ricetta corre più di così */
+const CALM = 0.9
 /** il cursore può scattare, il visual no: il caos lo insegue in circa mezzo secondo */
 const EASE = 1 - Math.exp(-STEP * 2.5)
 
@@ -94,9 +96,10 @@ export function createComposition(gl: Gl, { recipe, def, format, aspect, words }
       frame.chaos += (chaos - frame.chaos) * (steps === 1 ? 1 : EASE)
       frame.tear = { ...tears.step(frame.chaos) }
       Object.assign(frame.pointer, pointer)
-      // a caos 0 il tempo scorre costante; salendo accelera e respira. lo strappo gli dà una spinta
-      const unrest = 0.3 + 0.35 * Math.sin(frame.time * 0.9) * Math.sin(frame.time * 0.37 + 1)
-      frame.flow += STEP * recipe.speed * (1 + frame.chaos * unrest + frame.tear.amount)
+      // il caos fa respirare il tempo e disfa le forme, ma non le fa correre: alla velocità massima lampeggerebbero
+      const pace = lerp(recipe.speed, Math.min(recipe.speed, CALM), frame.chaos)
+      const unrest = 0.3 * Math.sin(frame.time * 0.9) * Math.sin(frame.time * 0.37 + 1)
+      frame.flow += STEP * pace * (1 + frame.chaos * unrest + frame.tear.amount)
       letters!.step(frame)
       if (frame.tear.count > count) system!.tear?.(frame.tear.count)
       system!.step(frame)
