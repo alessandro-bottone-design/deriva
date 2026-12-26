@@ -227,7 +227,7 @@ export const erosione: SystemDef = {
       // all'inizio il campo può essere ancora vuoto: si riprova finché c'è qualcosa
       if (known < 0 && !runs.some((r) => r.length)) asked = -1
       else {
-        matter.arrive(asked, runs, known < 0)
+        matter.arrive(asked, runs, known < 0, !letters.hasWords)
         known = asked
       }
     }

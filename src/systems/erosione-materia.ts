@@ -34,8 +34,11 @@ export interface Touch {
 }
 
 export interface Matter {
-  /** la parola nuova: i suoi tratti, colonna per colonna. `first` = la composizione comincia adesso */
-  arrive(index: number, runs: Run[][], first: boolean): void
+  /**
+   * la parola nuova: i suoi tratti, colonna per colonna. `first` = la composizione comincia adesso.
+   * `bare` = sono forme astratte: non c'è niente da leggere, quindi la frana morde prima e non riposa mai
+   */
+  arrive(index: number, runs: Run[][], first: boolean, bare: boolean): void
   /** phase: 0 = parola appena chiamata, 1 = sta per arrivare la prossima */
   step(f: Frame, dt: number, phase: number, index: number, touch: Touch): void
   tear(count: number): void
@@ -63,7 +66,7 @@ export function turn(lanes: Lane[], width: number, i: number, seed: number, seri
  * i due appuntamenti di una colonna, in vite di parola. oltre 1 si entra nella vita della parola seguente:
  * mentre le ultime cadono le prime sono già tornate su, e il quadro non è mai tutto a terra
  */
-export const fallTime = (order: number): number => 0.74 + 0.4 * order
+export const fallTime = (order: number, bare: boolean): number => (bare ? 0.46 + 0.68 * order : 0.74 + 0.4 * order)
 export const riseTime = (order: number): number => 0.03 + 0.24 * order
 
 /** scavo del mouse, uno per colonna: si apre in fretta, si richiude piano */
@@ -146,6 +149,9 @@ export function createMatter(plan: Plan, seed: number, slots: number): Matter {
   const n = lanes.length
   let words: Run[][] = []
   let word = -1
+  let bare = false
+  /** forme già quasi piene: restano sfilacciate anche da ferme, così il quadro non si chiude mai */
+  let veil = 0
   let chaos = 0
   let flow = 0
   let phase = 0
@@ -157,7 +163,7 @@ export function createMatter(plan: Plan, seed: number, slots: number): Matter {
   const open = (lane: LaneState) => dash > 0 && hash(seed, lane.group, 52) < 0.4
   /** chi cade per primo risale per primo: caduta e risalita seguono la stessa onda, quella della parola che se ne va */
   const order = (i: number, serial: number) => turn(lanes, width, i, seed, serial, chaos)
-  const fallAt = (i: number, serial: number) => fallTime(order(i, serial))
+  const fallAt = (i: number, serial: number) => fallTime(order(i, serial), bare)
   const riseAt = (i: number) => (dash ? 0.15 * order(i, word) : riseTime(order(i, word - 1)))
 
   /** casuale per colonna ma imparentato con le vicine: a caos basso le matasse formano scalinate, non rumore */
@@ -205,7 +211,7 @@ export function createMatter(plan: Plan, seed: number, slots: number): Matter {
       const b = end ? run.b : s
       const p = piece({ a, b, foot: out.length ? a : run.foot }, word, RISE)
       const rank = clamp((b - ground) / (height - ground) + front + (hash(seed, i, Math.floor(b * 500)) - 0.5) * (0.08 + 0.7 * chaos))
-      p.due = 0.53 + 0.59 * rank
+      p.due = bare ? 0.38 + 0.74 * rank : 0.53 + 0.69 * rank
       out.push(p)
       if (end) return out
       a = b
@@ -309,7 +315,7 @@ export function createMatter(plan: Plan, seed: number, slots: number): Matter {
         p.fill = Math.max(0, p.fill - dt * 0.12)
         if (dash) {
           const now = phase + word - p.word
-          p.fray = smooth(p.due - 0.27, p.due, now)
+          p.fray += (Math.max(veil, smooth(p.due - (bare ? 0.42 : 0.27), p.due, now)) - p.fray) * (1 - Math.exp(-dt * 6))
           if (now >= p.due) drop(p)
         }
         break
@@ -362,6 +368,8 @@ export function createMatter(plan: Plan, seed: number, slots: number): Matter {
         if (dash) {
           p.end = p.y - p.b + p.foot
           p.fill = Math.min(0.5, left)
+          // arriva già sfilacciato e si richiude posandosi: due parole incrociate non fanno un muro
+          p.fray = Math.max(veil, 0.9 * smooth(0, 0.45, left))
         } else {
           const pull = p.reach > 5 ? p.reach : p.reach * smooth(0, 0.5, left / (p.b - ground))
           p.end = Math.max(ground, p.y - p.b + p.foot - pull)
@@ -404,8 +412,11 @@ export function createMatter(plan: Plan, seed: number, slots: number): Matter {
   }
 
   return {
-    arrive(index, runs, first) {
+    arrive(index, runs, first, forms) {
       word = index
+      bare = forms
+      const cover = runs.reduce((sum, list, i) => sum + list.reduce((s, r) => s + r.b - r.a, 0) * (lanes[i].t1 - lanes[i].t0), 0) / (width * height)
+      veil = bare ? clamp((cover - 0.45) * 1.6, 0, 0.6) : 0
       words = runs
       if (!first) return
       // la composizione si apre a metà di una risalita: qualcosa sta già in piedi, qualcosa arriva
@@ -440,10 +451,10 @@ export function createMatter(plan: Plan, seed: number, slots: number): Matter {
       chaos += (f.chaos - chaos) * (1 - Math.exp(-dt * 2.5))
       phase = now
       const ready = word === index
-      slideClock += dt * plan.slides * (0.6 + 1.2 * chaos)
+      slideClock += dt * plan.slides * (0.6 + 1.2 * chaos) * (bare ? 2.2 : 1)
       if (slideClock > 1) {
         slideClock -= 0.5 + hash(seed, slideCount, 91)
-        if (ready && phase > 0.25 && phase < 0.75) slide()
+        if (ready && phase > (bare ? 0.12 : 0.25) && phase < 0.75) slide()
       }
       for (let i = 0; i < n; i++) {
         const lane = lanes[i]

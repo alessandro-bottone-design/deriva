@@ -49,6 +49,7 @@ export function createStrata(plan: StrataPlan, seed: number, slots: number): Mat
   }))
   const n = lanes.length
   let word = -1
+  let bare = false
   let chaos = 0
   let flow = 0
   let phase = 0
@@ -107,8 +108,9 @@ export function createStrata(plan: StrataPlan, seed: number, slots: number): Mat
   }
 
   return {
-    arrive(index, _runs, first) {
+    arrive(index, _runs, first, forms) {
       word = index
+      bare = forms
       if (!first) return
       for (const [i, lane] of lanes.entries()) {
         for (const [j, l] of lane.layers.entries()) l.h = weight(lane, l.word, j)
@@ -134,10 +136,10 @@ export function createStrata(plan: StrataPlan, seed: number, slots: number): Mat
       // il cursore può scattare, la materia no
       chaos += (f.chaos - chaos) * (1 - Math.exp(-dt * 2.5))
       phase = now
-      slideClock += dt * (0.35 + 1.6 * chaos)
+      slideClock += dt * (0.35 + 1.6 * chaos) * (bare ? 2.2 : 1)
       if (slideClock > 1) {
         slideClock -= 0.5 + hash(seed, slideCount, 91)
-        if (phase > 0.25 && phase < 0.7) slide()
+        if (phase > (bare ? 0.12 : 0.25) && phase < 0.7) slide()
       }
       for (const [i, lane] of lanes.entries()) {
         const ready = word === index
@@ -148,11 +150,11 @@ export function createStrata(plan: StrataPlan, seed: number, slots: number): Mat
         if (lane.harm > 0.7 + 0.8 * hash(seed, i, 71)) press(lane, 1.2, 0.3)
 
         const life = index - lane.word + phase
-        if (lane.up && life >= fallTime(order(i, lane.word))) press(lane, 1, 0)
+        if (lane.up && life >= fallTime(order(i, lane.word), bare)) press(lane, 1, 0)
         if (!lane.up && lane.rest > lane.need) {
           const old = lane.word !== word
           if (old && ready && phase > riseTime(order(i, word - 1))) bury(lane)
-          if (lane.word === word && (old || life < fallTime(order(i, word)) - 0.1)) {
+          if (lane.word === word && (old || life < fallTime(order(i, word), bare) - 0.1)) {
             lane.up = true
             lane.v = 0
           }
