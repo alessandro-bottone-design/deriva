@@ -57,7 +57,8 @@ uniform int u_need, u_beat, u_tick, u_salt, u_edge;
 uniform int u_glow; // per quanti passi resta fresco chi è appena nato
 uniform int u_grip; // di quanti stati può essere avanti chi mangia
 uniform bool u_diagonal;
-uniform float u_skip, u_spark;
+uniform ivec2 u_block; // blocchi che il disordine sposta tutti interi, in caselle
+uniform float u_drag, u_fault, u_spark; // quota di blocchi lenti e di blocchi fagliati
 uniform float u_young, u_ring; // fin dove il fronte di una nascita è in accento, e quanto è spesso, in passi
 out vec4 color;
 void main() {
@@ -103,6 +104,18 @@ void main() {
     return;
   }
 
+  // il disordine non tocca le singole caselle, che farebbero polvere: rallenta o sposta blocchi interi.
+  // il fronte che li attraversa si piega e si spezza, ma resta netto
+  int row = c.y / u_block.y, span = max(u_n, 16);
+  ivec2 at_ = ivec2((c.x + int(hash1(ivec3(row, 5, u_salt)) * float(u_block.x))) / u_block.x, row);
+  int clock = u_tick + int(hash1(ivec3(at_, u_salt)) * float(span));
+  vec3 fate = hash3(ivec3(at_, clock / span + u_salt * 977));
+  if (clock % span == 0 && fate.y < u_fault) {
+    color = pack(wrap(s + u_n / 4 + int(fate.z * float(u_n) * .5)), 0, s, inside | (heat << 1));
+    return;
+  }
+  bool still = fate.x < u_drag && hash1(ivec3(at_, u_tick)) < .4;
+
   int count = 0, from = 0, step_ = 9, late = 0, catch_ = u_n;
   for (int y = -range.y; y <= range.y; y++) for (int x = -range.x; x <= range.x; x++) {
     if (x == 0 && y == 0) continue;
@@ -125,8 +138,7 @@ void main() {
   // chi resta indietro da solo viene riassorbito, altrimenti il campo si riempie di buchi
   if (u_need < 2 && late > 2) color = pack(wrap(s + catch_), 15, s, inside | (heat << 1));
   // il disordine trattiene la casella a listelli, non a grani: i fronti si sfrangiano ma restano compatti
-  else if (count >= u_need && hash1(ivec3((c + ivec2(hash1(ivec3(c.y / 2, 5, u_salt)) * 8., 0)) / ivec2(8, 2), u_tick / 2)) >= u_skip)
-    color = pack(wrap(s + 1), from | (min(step_ - 1, 3) << 4), s, inside | (heat << 1));
+  else if (count >= u_need && !still) color = pack(wrap(s + 1), from | (min(step_ - 1, 3) << 4), s, inside | (heat << 1));
   else color = pack(s, 0, s, inside | (heat << 1));
 }`
 

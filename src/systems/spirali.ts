@@ -19,7 +19,7 @@ interface Birth extends Core {
 }
 
 /** una griglia di caselle con il suo orologio */
-function createField(gl: Gl, layer: Layer, aspect: number, salt: number) {
+function createField(gl: Gl, layer: Layer, aspect: number, salt: number, grip: number) {
   const width = (SHORT * Math.max(1, aspect)) / layer.cell
   const height = (SHORT * Math.max(1, 1 / aspect)) / layer.cell
   const cells: Pair = gl.pair(Math.round(width), Math.round(height), { filter: 'nearest' })
@@ -28,7 +28,7 @@ function createField(gl: Gl, layer: Layer, aspect: number, salt: number) {
   const range = [...layer.range, ...layer.inner]
   // di solito una spirale nuova conquista tutto; tra i riccioli ne prende solo una parte
   const side = SHORT / layer.cell / Math.max(...layer.range)
-  const far = layer.need > 1 ? side * 0.45 : 2 * (width + height)
+  const far = layer.need > 1 ? side * 0.6 : 2 * (width + height)
   let phase = 0
   let tick = 0
   let square = layer.square
@@ -40,7 +40,9 @@ function createField(gl: Gl, layer: Layer, aspect: number, salt: number) {
       return b ? [b.x * cells.read.width, b.y * cells.read.height, b.arms, b.age ?? (b.lead ?? 0) * layer.states] : [0, 0, 0, 0]
     }).flat()
 
-  const common = { u_range: range, u_square: layer.square, u_n: layer.states, u_salt: salt, u_young: side * 0.45, u_ring: ACCENT * side, u_glow: Math.max(1, Math.round(ACCENT * side)) }
+  const wide = hash(salt, layer.cell, layer.states) < 0.5
+  const block = (wide ? [0.17, 0.07] : [0.08, 0.15]).map((v) => Math.max(2, Math.round((v * SHORT) / layer.cell)))
+  const common = { u_range: range, u_block: block, u_square: layer.square, u_n: layer.states, u_salt: salt, u_young: side * 0.45, u_ring: ACCENT * side, u_glow: Math.max(1, Math.round(ACCENT * side)) }
   gl.pass(gl.program(START), cells, { ...common, u_birth: place(layer.cores), u_births: layer.cores.length, u_random: !layer.cores.length })
 
   return {
@@ -57,7 +59,7 @@ function createField(gl: Gl, layer: Layer, aspect: number, salt: number) {
     bend(amount: number) {
       if (layer.need < 2) square = clamp(layer.square + amount)
     },
-    advance(dt: number, letters: Parameters<typeof rule.use>[0], touch: number[], skip: number, spark: number) {
+    advance(dt: number, letters: Parameters<typeof rule.use>[0], touch: number[], drag: number, fault: number) {
       phase += (dt * layer.states) / layer.period
       while (phase >= 1) {
         phase--
@@ -72,13 +74,14 @@ function createField(gl: Gl, layer: Layer, aspect: number, salt: number) {
           u_state: cells,
           u_birth: place(births),
           u_need: layer.need,
-          u_grip: layer.need > 1 ? 1 : Math.ceil(layer.states / 20),
+          u_grip: layer.need > 1 ? 1 : grip,
           u_beat: tick % layer.states,
           u_tick: tick % 1048576,
           u_edge: layer.edge,
           u_diagonal: diagonal,
-          u_skip: skip,
-          u_spark: spark,
+          u_drag: drag,
+          u_fault: fault,
+          u_spark: 2e-5,
           u_touch: [touch[0] * cells.read.width, touch[1] * cells.read.height, (touch[2] * SHORT) / layer.cell, touch[3]],
         })
         for (const b of births) if (b.age >= 0) b.age = b.age > far ? -1 : b.age + 1
@@ -93,8 +96,8 @@ export const spirali: SystemDef = {
     const plan = makePlan(random, recipe.scale, aspect)
     const halfX = Math.max(1, aspect) / 2
     const halfY = Math.max(1, 1 / aspect) / 2
-    const macro = createField(gl, plan.macro, aspect, 1)
-    const micro = createField(gl, plan.micro, aspect, 2)
+    const macro = createField(gl, plan.macro, aspect, 1, Math.ceil(plan.macro.states / 8))
+    const micro = createField(gl, plan.micro, aspect, 2, 1)
     const score = gl.target(SCORE, 10, { channels: 1, filter: 'nearest' })
     const mask = gl.target(Math.round((halfX * 2 * SHORT) / plan.type), Math.round((halfY * 2 * SHORT) / plan.type), { channels: 1, filter: 'nearest' })
     const trace = gl.pair(Math.round(halfX * 270), Math.round(halfY * 270), { bits: 16, channels: 1 })
@@ -153,11 +156,12 @@ export const spirali: SystemDef = {
         const type = letters.uniforms()
         gl.pass(maskProgram, mask, type)
         gl.pass(traceProgram, trace, { u_trace: trace, u_touch: [(p.x - 0.5) * 2 * halfX, (p.y - 0.5) * 2 * halfY, TOUCH, p.force], u_turns: turns })
-        macro.advance(dt, type, touch, 0.4 * chaos ** 1.4, 0)
-        micro.advance(dt, type, touch, 0.005 * chaos, 2e-5)
+        // con una parola le faglie si calmano, altrimenti non si legge più
+        macro.advance(dt, type, touch, (words ? 0.4 : 0.6) * chaos, (words ? 0.03 : 0.08) * chaos * chaos)
+        micro.advance(dt, type, touch, 0, 0.12 * chaos)
         macro.bend(0.35 * Math.sin(f.flow * 0.045 + lean))
         sweep.age += 1 / 60
-        wait -= dt * (1 + 1.5 * chaos)
+        wait -= dt * (1 + 2 * chaos)
         if (wait <= 0) {
           wait = plan.renew
           macro.bear(plan.born(dice()))

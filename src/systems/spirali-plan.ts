@@ -106,21 +106,20 @@ export function makePlan(random: Random, scale: number, aspect: number): Plan {
     // una sola spirale enorme, fuori centro
     () => {
       const cell = sized([15, 24, 40, 60, 80, 120])
-      const wave = lerp(0.5, 1.2, scale) * span(0.85, 1.15)
+      const wave = lerp(0.46, 1.05, scale) * span(0.85, 1.15)
       const arms = hand() * pick([1, 1, 2, 3])
       const place = (r: Random): Core => ({ x: r() < 0.5 ? 0.12 + r() * 0.2 : 0.68 + r() * 0.2, y: r() < 0.5 ? 0.12 + r() * 0.2 : 0.68 + r() * 0.2, arms })
       return {
         name: 'colosso',
-        macro: { cell, states: states(wave, cell, 1), period: span(6, 8), range: [1, 1], inner: [1, 1], need: 1, square: pick([0, 0.4, 1]), edge: 0, cores: [place(random)] },
+        macro: { cell, states: states(wave, cell, 1), period: span(7, 9), range: [1, 1], inner: [1, 1], need: 1, square: pick([0, 0.4, 1]), edge: 0, cores: [place(random)] },
         micro: lace(cell % 24 ? 10 : 12),
         type: 15,
         scores: (words) => {
           const out = pick<Score>([
-            [[FULL, 0.42], [NONE, 0.58]],
             [[FULL, 0.3], [LACE, 0.24], [NONE, 0.46]],
             [[FULL, 0.42], [NONE, 0.12], [LACE, 0.1], [NONE, 0.36]],
-            // le strisce sottili si mangiano le lettere: solo con le forme
-            ...(words ? [] : [[[FULL, 0.34], [NONE, 0.08], [FULL, 0.06], [NONE, 0.1], [FULL, 0.03], [NONE, 0.39]] as Score]),
+            // le strisce sottili si mangiano le lettere, una fascia sola lascia vuote le forme
+            words ? [[FULL, 0.42], [NONE, 0.58]] : [[FULL, 0.34], [NONE, 0.08], [FULL, 0.08], [NONE, 0.1], [FULL, 0.05], [NONE, 0.35]],
           ])
           const inside = negative(out, words || random() < 0.5)
           return [out, inside, out, inside]
@@ -143,7 +142,8 @@ export function makePlan(random: Random, scale: number, aspect: number): Plan {
         type: cell,
         scores: (words) => {
           const out = words || random() < 0.6 ? pick(THIN) : ([[FULL, 0.4], [NONE, 0.6]] as Score)
-          const inside = random() < 0.7 ? FAT : ([[FULL, 0.45], [LACE, 0.55]] as Score)
+          // le forme sono grandi: dentro le onde devono vedersi quanto fuori
+          const inside = words ? FAT : pick<Score>([[[FULL, 0.45], [LACE, 0.55]], [[FULL, 0.45], [NONE, 0.55]], [[LACE, 0.4], [NONE, 0.2], [FULL, 0.4]]])
           return [out, inside, out, inside]
         },
         lace: [[[FULL, 1], [NONE, 1]], [[FULL, 1], [NONE, 1]]],
@@ -165,7 +165,7 @@ export function makePlan(random: Random, scale: number, aspect: number): Plan {
         scores: (words) => {
           const out: Score = [[LACE, 0.7], [NONE, 0.3]]
           // dove fuori c'è trama dentro è piatto, dove fuori è vuoto dentro è pieno
-          const inside: Score = [[NONE, 0.3], [FULL, 0.7]]
+          const inside: Score = words ? [[NONE, 0.3], [FULL, 0.7]] : [[NONE, 0.2], [FULL, 0.3], [NONE, 0.12], [FULL, 0.1], [NONE, 0.08], [FULL, 0.2]]
           return [out, inside, out, inside]
         },
         lace: [[[FULL, 1], [NONE, 1]], [[FULL, 1], [NONE, 1]]],
@@ -186,7 +186,7 @@ export function makePlan(random: Random, scale: number, aspect: number): Plan {
       const thick = span(0.1, 0.22)
       return {
         name: 'strati',
-        macro: { cell, states: states(wave, cell, 1), period: span(4.5, 6.5), range: tall ? [1, flat] : [flat, 1], inner: tall ? [1, flat] : [flat, 1], need: 1, square: pick([0.3, 1]), edge: 0, cores: [place(random)] },
+        macro: { cell, states: states(wave, cell, 1), period: span(5.5, 7.5), range: tall ? [1, flat] : [flat, 1], inner: tall ? [1, flat] : [flat, 1], need: 1, square: pick([0.3, 1]), edge: 0, cores: [place(random)] },
         micro: lace(sized([8, 10, 12, 15])),
         type: Math.min(cell, 15),
         scores: (words) => {
@@ -197,7 +197,7 @@ export function makePlan(random: Random, scale: number, aspect: number): Plan {
           ])
           const flat: Score = random() < 0.5 ? [[FULL, 1]] : [[NONE, 1]]
           if (words) return [pick(THIN), FAT, [[LACE, 1]], flat]
-          return [out, negative(out), [[LACE, 1]], flat]
+          return [out, negative(out), [[LACE, 1]], random() < 0.5 ? out : negative(out)]
         },
         lace: [[[FULL, 1], [NONE, 1]], [[FULL, 1], [NONE, 1]]],
         zone: across ? { kind: 1, x: 0, y: at * Math.max(1, 1 / aspect), a: 3, b: thick } : { kind: 1, x: at * Math.max(1, aspect), y: 0, a: thick, b: 3 },
@@ -241,9 +241,11 @@ export function makePlan(random: Random, scale: number, aspect: number): Plan {
       const cell = sized(kind.cells)
       const step: [number, number] = [kind.range, kind.range]
       const place = (r: Random): Core => ({ x: r(), y: r(), arms: (r() < 0.5 ? -1 : 1) * (r() < 0.4 ? 2 : 1) })
+      // con tanti stati il caso puro si addormenta in campiture vuote: si parte da quattro nuclei
+      const cores = kind.states === 3 ? [] : [0, 1, 2, 3].map((i): Core => ({ ...place(random), x: ((i % 2) + 0.2 + 0.6 * random()) / 2, y: ((i >> 1) + 0.2 + 0.6 * random()) / 2 }))
       return {
         name: 'riccioli',
-        macro: { cell, states: kind.states, period: span(5, 7) * (kind.states === 3 ? 0.6 : 1), range: step, inner: step, need: kind.need, square: 2, edge: 0, cores: [] },
+        macro: { cell, states: kind.states, period: span(5, 7) * (kind.states === 3 ? 0.6 : 1), range: step, inner: step, need: kind.need, square: 2, edge: 0, cores },
         micro: lace(cell % 24 ? 10 : 12),
         type: 15,
         scores: (words) => {
@@ -257,7 +259,8 @@ export function makePlan(random: Random, scale: number, aspect: number): Plan {
         },
         lace: [[[FULL, 1], [NONE, 1]], [[FULL, 1], [NONE, 1]]],
         zone: { kind: 0, x: 0, y: 0, a: 0, b: 0 },
-        renew: span(20, 30),
+        // le regole a tanti stati col tempo si spengono: nascite fitte, che ogni pochi giri coprono tutto
+        renew: kind.states === 3 ? span(16, 24) : span(8, 12),
         born: place,
       }
     },
