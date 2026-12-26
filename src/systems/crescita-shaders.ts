@@ -97,7 +97,8 @@ uniform sampler2D u_mass;
 uniform float u_side, u_slope, u_level, u_cap, u_invert, u_halo;
 uniform vec3 u_life; // quanto la parola è gonfia, trabocca, si scioglie
 uniform vec4 u_wave; // centro, raggio, segno dentro il fronte
-uniform float u_sign, u_spores, u_grain;
+uniform float u_sign, u_spores, u_grain, u_close;
+uniform vec2 u_words; // c'è una frase: 0..1; colore pieno delle lettere: -1, 1, o 0 = rovesciano ciò che attraversano
 uniform vec2 u_swell;
 uniform vec4 u_shiver; // centro, raggio, forza
 in vec2 v_uv;
@@ -121,11 +122,16 @@ void main() {
   float outer = clamp(o.x + o.y * bulk + tide, -1.7, u_cap);
   // rovesciata: dove fuori c'è trama, dentro è già vuoto. così il profilo non si perde mai
   float inner = mix(i.x + i.y * mass, clamp(-(outer + .3) * 4., -1.7, 1.7), u_invert);
+  // con una frase, solo le lettere possono essere piene del loro colore: fuori al massimo c'è trama
+  float plain = u_words.x * abs(u_words.y);
+  float most = mix(-.4, .1, smoothstep(.02, .14, -d));
+  outer = mix(outer, u_words.y > 0. ? min(outer, most) : max(outer, -most), plain);
+  inner = mix(inner, u_words.y * 1.6, plain);
   // un brivido lento attraversa i pieni e i vuoti, e li apre in trama al passaggio
   float shiver = length(p - u_shiver.xy) - u_shiver.z + .05 * noise(vec3(p * 3., u_t * .2 + 7.));
   float opened = u_shiver.w * smoothstep(1., .5, abs(shiver) / (u_grain * 2.2));
   outer *= 1. - opened;
-  inner *= 1. - opened;
+  inner *= 1. - opened * (1. - u_words.x);
   // attorno alle lettere un filo del colore opposto: è ciò che le stacca
   float edge = abs(inner) > .6 ? -sign(inner) * 1.6 : -1.6;
   outer = mix(outer, edge, step(-u_halo, d) * step(1e-5, u_halo));
@@ -137,6 +143,8 @@ void main() {
   vec2 g = across(p, k);
   if (inside > .5) g = vec2(-g.y, g.x);
   float size = mix(o.z, i.z, inside), comb = mix(o.w, i.w, inside);
+  // vicino a una parola la trama è fitta, lontano torna enorme: mai spessa quanto le aste
+  size = mix(size, mix(min(size, u_close), size, smoothstep(.03, .2, -d)), u_words.x);
   // verso il pieno la trama si allarga, verso il vuoto si sfina
   if (u_layout == 0) size *= mix(1.6, .9, clamp(.5 - tide * .4, 0., 1.));
 
@@ -149,7 +157,8 @@ void main() {
 
   // il mouse semina: un nucleo pieno e anelli che si allargano
   float touch = sown(p);
-  tone = mix(tone, step(length(p - u_sow.xy), .022) * 3., touch);
+  float r = length(p - u_sow.xy);
+  tone = mix(tone, r < .02 ? 3. : 1.4 * cos(r * TAU / (u_grain * 1.2) - 3. * u_swell.x), touch);
   comb = mix(comb, .5, touch);
   color = vec4(tone * .25, size * size, doubled(g) * comb);
 }`

@@ -144,6 +144,10 @@ export const crescita: SystemDef = {
     const delta = Math.min(0.0125, LONGEST / widest ** 2)
     const substeps = delta < 0.011 ? 12 : 8
 
+    // con una frase le lettere sono piene e di un colore solo. nella marea, una volta su due, si rovesciano attraversandola
+    const solid = layout === ISOLA ? 1 : layout === MAREA && hash(recipe.seed, 51) < 0.5 ? 0 : sign
+    const wordHalo = solid ? clamp(fine * 0.6, 0.012, 0.024) : 0
+
     const phase = Array.from({ length: 8 }, () => random() * TAU)
 
     // ---- stato ----
@@ -151,6 +155,7 @@ export const crescita: SystemDef = {
     let last = 0
     let born = false
     let held = 0
+    let wordy = 0
     let ripe = 1 // 0 = parola nel pieno della sua vita, 1 = si disfa nella seguente
     let polarity = 1
     let next = 1
@@ -187,8 +192,9 @@ export const crescita: SystemDef = {
 
         // vita della parola
         held = letters.mix < 1 ? 0 : held + (dt * (1 + 0.45 * chaos)) / HOLD
-        const goal = letters.mix < 1 ? 1 - smooth(0.3, 0.95, letters.mix) : smooth(0.68, 0.96, held)
-        ripe += (goal - ripe) * 0.05
+        const goal = letters.mix < 1 ? 1 - smooth(0.12, 0.6, letters.mix) : smooth(0.85, 1, held)
+        ripe += (goal - ripe) * 0.07
+        wordy += ((letters.hasWords ? 1 : 0) - wordy) * (born ? 0.05 : 1)
 
         // strappi
         if (wave.r >= 0) {
@@ -229,7 +235,7 @@ export const crescita: SystemDef = {
         // alla nascita la colonia enorme è già adulta
         for (let i = born ? 1 : 500; i > 0; i--) grow(far, land, breeze, FAR_DT, 0)
         born = true
-        // il brivido parte da fuori campo e ci mette una decina di secondi ad attraversare tutto
+        // il brivido parte da fuori campo e ci mette una ventina di secondi ad attraversare tutto
         const lap = (w + h) * 1.3
         const shiver = (t * 0.11 + phase[2]) % lap
         gl.pass(programs.rule, rule, {
@@ -242,7 +248,9 @@ export const crescita: SystemDef = {
           u_level: level + 0.12 * wander(0.14, 6),
           u_cap: cap,
           u_invert: invert,
-          u_halo: halo,
+          u_halo: lerp(halo, wordHalo, wordy),
+          u_words: [wordy, solid],
+          u_close: (0.024 * side) / PERIOD,
           u_life: [0.015 * ripe, 0.06 * ripe + 0.012 * chaos, smooth(0, 0.85, ripe)],
           u_grain: Math.min(fine, 0.03) * 1.05,
           u_wave: waveUniform,
