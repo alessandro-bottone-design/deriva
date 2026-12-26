@@ -54,13 +54,13 @@ const CUTS: Record<FontId, readonly Cut[]> = {
     { odds: 2, weight: [860, 900], axes: { opsz: 9, SOFT: [70, 100], WONK: 0 } },
     { odds: 1, weight: [660, 760], axes: { opsz: 144, SOFT: [0, 100], WONK: 1 } },
   ],
-  // ELSH sceglie il tassello. tra 3.5 e 5.5, tra 8.5 e 10.5 e attorno a 0 e 14 le lettere quasi spariscono; verso 16 è un cuore
+  // ELSH sceglie il tassello. tra 3.5 e 5.5, tra 8.5 e 10.5 e attorno a 0 e 14 le lettere quasi spariscono; a 1 è un dente di sega, da 12.5 un fiore, a 16 un cuore
   handjet: [
-    { odds: 1, weight: [820, 900], axes: { ELSH: [0.9, 1.5], ELGR: 1 } },
+    { odds: 1, weight: [820, 900], axes: { ELSH: [1.5, 1.8], ELGR: 1 } },
     { odds: 2, weight: [700, 900], axes: { ELSH: [1.8, 3], ELGR: 1 } },
     { odds: 1, weight: [800, 900], axes: { ELSH: [6.5, 8.2], ELGR: 1 } },
-    { odds: 1.5, weight: [840, 900], axes: { ELSH: [11.5, 13], ELGR: 1 } },
-    { odds: 2, weight: [860, 900], axes: { ELSH: [11, 13], ELGR: 2 } },
+    { odds: 1.5, weight: [840, 900], axes: { ELSH: [11.2, 12], ELGR: 1 } },
+    { odds: 2, weight: [860, 900], axes: { ELSH: [11, 12], ELGR: 2 } },
   ],
 }
 const FONT_IDS = Object.keys(CUTS) as FontId[]
