@@ -1,6 +1,6 @@
 # Guida
 
-Non serve saper programmare. Apri [il sito](https://alessandro-bottone-design.github.io/ascii-motion/) con Chrome o Edge, premi **genera** finché trovi una composizione che ti piace, premi **rec**.
+Non serve saper programmare. Apri [il sito](https://alessandro-bottone-design.github.io/deriva/) con Chrome o Edge, premi **genera** finché trovi una composizione che ti piace, premi **rec**.
 
 ![L'interfaccia di deriva](immagini/interfaccia.png)
 

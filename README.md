@@ -2,7 +2,7 @@
 
 Un generatore di astrazioni e tipografia in movimento che funziona nel browser. Ogni pressione di "genera" crea una composizione nuova, che si muove senza fine e si registra in un video MP4 4K a 60 fps.
 
-**Online:** https://alessandro-bottone-design.github.io/ascii-motion/ (il sito pubblica il ramo `main`)
+**Online:** https://alessandro-bottone-design.github.io/deriva/ (il sito pubblica il ramo `main`)
 
 ![L'interfaccia: a sinistra la colonna dei controlli, a destra la parola "tutto" dentro il sistema flusso](docs/immagini/interfaccia.png)
 
